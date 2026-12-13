@@ -64,6 +64,14 @@ BakasaRound makeRound(List<String> players, Random rnd, {String? category, int? 
 
 enum BkPhase { lobby, setup, closed, scratch, word, outsider, questions, voting, result }
 
+String arPlayers(int n) {
+  if (n == 0) return 'مفيش لاعبين';
+  if (n == 1) return 'لاعب واحد';
+  if (n == 2) return 'لاعبان';
+  if (n <= 10) return '$n لاعبين';
+  return '$n لاعب';
+}
+
 class BakasaGamePage extends StatefulWidget {
   final BtService bt;
   final String name;
@@ -325,7 +333,9 @@ class _BakasaGamePageState extends State<BakasaGamePage> {
       BkPhase.voting => 'التصويت',
       BkPhase.result => 'النتيجة',
     };
-    final sub = roundNo > 0 ? 'الجولة $roundNo · ${myCategory ?? setupCat}' : '${players.length} لاعبين · بلوتوث';
+    final sub = roundNo > 0
+        ? 'الجولة $roundNo · ${myCategory ?? setupCat}'
+        : '${arPlayers(players.length)} · بلوتوث';
     return Row(children: [
       Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -334,12 +344,17 @@ class _BakasaGamePageState extends State<BakasaGamePage> {
           Text(sub, style: const TextStyle(color: kTx2, fontSize: 12)),
         ]),
       ),
-      Container(
-        width: 40,
-        height: 40,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(color: const Color(0x14FFFFFF), borderRadius: BorderRadius.circular(12)),
-        child: const Icon(Icons.more_horiz, color: kTx2, size: 20),
+      InkWell(
+        key: const Key('bk_menu'),
+        borderRadius: BorderRadius.circular(12),
+        onTap: _openMenu,
+        child: Container(
+          width: 40,
+          height: 40,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: const Color(0x14FFFFFF), borderRadius: BorderRadius.circular(12)),
+          child: const Icon(Icons.more_horiz, color: kTx2, size: 20),
+        ),
       ),
     ]);
   }
@@ -366,6 +381,70 @@ class _BakasaGamePageState extends State<BakasaGamePage> {
         return _result();
     }
   }
+
+  Future<void> _openMenu() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: kCard,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
+      builder: (sheetCtx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Text('الأوضة', style: TextStyle(color: kTx, fontWeight: FontWeight.w900, fontSize: 16)),
+            const SizedBox(height: 12),
+            _menuRow('إزاي بنلعب؟', Icons.menu_book_outlined, () {
+              Navigator.pop(sheetCtx);
+              _showRules();
+            }),
+            const SizedBox(height: 8),
+            _menuRow('اقفل الأوضة واطلع', Icons.logout_rounded, () {
+              Navigator.pop(sheetCtx);
+              Navigator.pop(context);
+            }),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  void _showRules() {
+    showDialog<void>(
+      context: context,
+      builder: (_) => AlertDialog(
+        backgroundColor: kCard,
+        title: const Text('إزاي بنلعب؟', style: TextStyle(color: kTx, fontWeight: FontWeight.w900)),
+        content: const Text(
+          'كل واحد بيشوف كلمة سرّية، إلا البرّه بيشوف كلمة تانية.\n'
+          'بناخد دور في الأسئلة، وبعدين نصوّت مين البرّه.\n'
+          'كل اللي يصوّت صح بياخد +١٠٠، واللي برّه بياخد ٠.',
+          style: TextStyle(color: kTx2, fontSize: 13.5, height: 1.6),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('تمام', style: TextStyle(color: kLime))),
+        ],
+      ),
+    );
+  }
+
+  Widget _menuRow(String label, IconData icon, VoidCallback onTap) => Material(
+        color: const Color(0x14FFFFFF),
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+            child: Row(children: [
+              Icon(icon, color: kLime, size: 18),
+              const SizedBox(width: 10),
+              Expanded(
+                  child: Text(label,
+                      style: const TextStyle(color: kTx, fontSize: 14, fontWeight: FontWeight.w700))),
+            ]),
+          ),
+        ),
+      );
 
   Widget _lobby() {
     return Column(children: [
@@ -408,20 +487,71 @@ class _BakasaGamePageState extends State<BakasaGamePage> {
               ),
             ),
           const SizedBox(height: 4),
+          for (var slot = players.length; slot < 3; slot++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: const Color(0x08FFFFFF),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: kLine),
+                ),
+                child: Row(children: [
+                  Container(
+                    width: 38,
+                    height: 38,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: const Color(0x0AFFFFFF), borderRadius: BorderRadius.circular(12)),
+                    child: Icon(Icons.person_add_alt_1_outlined, color: kTx2.withValues(alpha: .7), size: 18),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text('مستني لاعب ${slot + 1}',
+                        style: TextStyle(color: kTx2.withValues(alpha: .8), fontSize: 14, fontWeight: FontWeight.w700)),
+                  ),
+                ]),
+              ),
+            ),
+          const SizedBox(height: 4),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: cardDeco(r: 16),
+            child: Row(children: [
+              Icon(isHost ? Icons.wifi_tethering : Icons.hourglass_top_rounded, color: kLime, size: 22),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(isHost ? 'خلّي أصحابك يفتحوا بلوتوث وينضموا' : 'مستني المضيف يبدأ الجولة',
+                      style: const TextStyle(color: kTx, fontSize: 13, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 3),
+                  Text(isHost ? 'الأوضة ظاهرة باسم «شلة · ${widget.name}»' : 'لما يبدأ، هتوصلك كاربتك على طول',
+                      style: const TextStyle(color: kTx2, fontSize: 11.5)),
+                ]),
+              ),
+            ]),
+          ),
+          const SizedBox(height: 10),
           Expanded(
             child: Container(
               width: double.infinity,
               padding: const EdgeInsets.all(16),
               decoration: cardDeco(r: 18),
               child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                Icon(isHost ? Icons.wifi_tethering : Icons.hourglass_top_rounded, color: kLime, size: 34),
-                const SizedBox(height: 10),
-                Text(isHost ? 'خلّي أصحابك يفتحوا بلوتوث وينضموا للأوضة' : 'مستني المضيف يبدأ الجولة',
+                Text('اسم الأوضة', style: TextStyle(color: kTx2.withValues(alpha: .8), fontSize: 12)),
+                const SizedBox(height: 8),
+                Text('شلة · ${widget.name}',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: kTx, fontSize: 13.5, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 6),
-                Text(isHost ? 'الأوضة ظاهرة باسم «شلة · ${widget.name}»' : 'لما يبدأ، هتوصلك كاربتك على طول',
-                    textAlign: TextAlign.center, style: const TextStyle(color: kTx2, fontSize: 11.5)),
+                    style: const TextStyle(color: kTx, fontSize: 18, fontWeight: FontWeight.w900)),
+                const SizedBox(height: 12),
+                Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Icon(isHost ? Icons.bluetooth_searching : Icons.bluetooth_connected,
+                      size: 15, color: isHost ? kLime : kSky),
+                  const SizedBox(width: 6),
+                  Text(isHost ? 'بلوتوث شغال · بنستنى الباقي' : 'متوصّل بالمضيف',
+                      style: TextStyle(color: isHost ? kLime : kSky, fontSize: 12, fontWeight: FontWeight.w700)),
+                ]),
               ]),
             ),
           ),
@@ -436,7 +566,7 @@ class _BakasaGamePageState extends State<BakasaGamePage> {
           const Icon(Icons.groups_2_outlined, size: 16, color: kTx2),
           const SizedBox(width: 8),
           Expanded(
-            child: Text('${players.length} لاعبين · ${isHost ? 'أنت المضيف' : 'مستني المضيف'}',
+            child: Text('${arPlayers(players.length)} · ${isHost ? 'أنت المضيف' : 'مستني المضيف'}',
                 style: const TextStyle(color: kTx2, fontSize: 12.5)),
           ),
         ]),
@@ -447,9 +577,14 @@ class _BakasaGamePageState extends State<BakasaGamePage> {
         onTap: isHost && players.length >= 3 ? () => _setPhase(BkPhase.setup) : null,
       ),
       if (players.length < 3)
-        const Padding(
-          padding: EdgeInsets.only(top: 6),
-          child: Text('محتاجين ٣ لاعبين على الأقل', style: TextStyle(color: kTx2, fontSize: 11.5)),
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(
+            isHost
+                ? 'محتاجين ${3 - players.length} كمان عشان نبدأ'
+                : 'المضيف مش هيبدأ غير لما يبقوا ٣',
+            style: const TextStyle(color: kTx2, fontSize: 11.5),
+          ),
         ),
     ]);
   }

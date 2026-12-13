@@ -1,0 +1,37 @@
+name: engine
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Stockfish for Android armv7 without embedded net
+        run: |
+          set -e
+          curl -sL -o sf.tar.gz https://github.com/official-stockfish/Stockfish/archive/refs/heads/master.tar.gz
+          tar xf sf.tar.gz
+          cd Stockfish-master/src
+          NDK="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          echo "NDK=$NDK"
+          export PATH="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH"
+          make -j4 build ARCH=armv7-neon COMP=ndk NDK_PATH="$NDK" CPPFLAGS=-DNNUE_EMBEDDING_OFF
+          ls -l stockfish
+          echo "SIZE_SO=$(stat -c%s stockfish)" >> $GITHUB_ENV
+          NET=$(grep -m1 'define EvalFileDefaultName ' evaluate.h | sed 's/.*"\(nn-[a-z0-9]*\.nnue\)".*/\1/')
+          echo "NET=$NET" >> $GITHUB_ENV
+          curl -sL -o "$NET" "https://tests.stockfishchess.org/api/nn/$NET" || curl -sL -o "$NET" "https://github.com/official-stockfish/networks/raw/master/$NET"
+          echo "SIZE_NET=$(stat -c%s "$NET")" >> $GITHUB_ENV
+          mkdir -p ../../out/armeabi-v7a
+          cp stockfish ../../out/armeabi-v7a/libstockfish.so
+          cp "$NET" ../../out/
+      - name: Report sizes
+        run: |
+          echo "engine .so bytes: $SIZE_SO"
+          echo "net file: $NET  bytes: $SIZE_NET"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stockfish-armv7-external-net
+          path: out/**

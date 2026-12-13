@@ -45,10 +45,18 @@ Widget pill(String t, Color c) => Container(
       child: Text(t, style: TextStyle(color: c, fontSize: 11.5, fontWeight: FontWeight.w800)),
     );
 
-Widget bigButton(String t, {bool primary = true, VoidCallback? onTap, Color color = kLime}) => Padding(
+Widget bigButton(String t, {bool primary = true, VoidCallback? onTap, Color color = kLime}) {
+  final enabled = onTap != null;
+  final bg = !enabled
+      ? const Color(0x14FFFFFF)
+      : (primary ? color : const Color(0x14FFFFFF));
+  final fg = !enabled
+      ? kTx2.withValues(alpha: .55)
+      : (primary ? const Color(0xFF12100F) : kTx);
+  return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Material(
-        color: primary ? color : const Color(0x14FFFFFF),
+        color: bg,
         borderRadius: BorderRadius.circular(18),
         child: InkWell(
           borderRadius: BorderRadius.circular(18),
@@ -61,14 +69,12 @@ Widget bigButton(String t, {bool primary = true, VoidCallback? onTap, Color colo
               border: primary ? null : Border.all(color: kLine),
             ),
             child: Text(t,
-                style: TextStyle(
-                    color: primary ? const Color(0xFF12100F) : kTx,
-                    fontWeight: FontWeight.w900,
-                    fontSize: 15)),
+                style: TextStyle(color: fg, fontWeight: FontWeight.w900, fontSize: 15)),
           ),
         ),
       ),
     );
+}
 
 /* ------------------------------- home ------------------------------- */
 class HomePage extends StatefulWidget {
