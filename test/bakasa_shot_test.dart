@@ -35,5 +35,5 @@ void main() {
   testWidgets('word', (t) => shot(t, page(phase: BkPhase.word, word: 'كشري'), 'bk_word'));
   testWidgets('outsider', (t) => shot(t, page(phase: BkPhase.outsider, outsider: true), 'bk_outsider'));
   testWidgets('result', (t) => shot(t, page(phase: BkPhase.result, word: 'كشري',
-      scores: const {'بيبو': 100, 'محمود': 0, 'حسن': 100, 'سلمى': 100, 'نور': 100}), 'bk_result'));
+      scores: const {'بيبو': 100, 'محمود': 0, 'حسن': 100, 'سلمى': 100, 'نور': 0}), 'bk_result'));
 }

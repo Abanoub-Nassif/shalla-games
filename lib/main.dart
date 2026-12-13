@@ -7,6 +7,7 @@ import 'avatar_picker.dart';
 import 'engine.dart';
 import 'analysis_page.dart';
 import 'bakasa_game.dart';
+import 'chess_style.dart';
 
 const kBg = Color(0xFF141021), kBg2 = Color(0xFF1B1530), kCard = Color(0xFF221A38);
 const kCard2 = Color(0xFF2A2145), kLine = Color(0x14FFFFFF);
@@ -410,6 +411,7 @@ class _ChessPageState extends State<ChessPage> {
   bool flipped = false;
   bool viewOnly = false;
   bool analyzing = false;
+  int themeIndex = 1;
   Link? link;
   StreamSubscription? sub;
 
@@ -619,7 +621,7 @@ class _ChessPageState extends State<ChessPage> {
     final topTurn = topWhite == game.white;
     final botTurn = !topWhite == game.white;
     return Scaffold(
-      backgroundColor: kBg,
+      backgroundColor: ChessPalette.bg,
       body: SafeArea(
         child: LayoutBuilder(builder: (ctx, cons) {
           final compact = cons.maxHeight < 560;
@@ -859,10 +861,10 @@ class _ChessPageState extends State<ChessPage> {
             dimension: cell,
             child: Container(
               color: isSel
-                  ? kLime.withValues(alpha: .55)
+                  ? ChessPalette.green.withValues(alpha: .55)
                   : dark
-                      ? const Color(0xFF7E6BA6)
-                      : const Color(0xFFE9E2F7),
+                      ? kBoardThemes[themeIndex].dark
+                      : kBoardThemes[themeIndex].light,
               child: Stack(alignment: Alignment.center, children: [
                 if (p != 0)
                   FractionallySizedBox(

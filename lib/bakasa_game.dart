@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
+import 'avatar_picker.dart';
 import 'bt.dart';
 import 'main.dart';
 
@@ -269,6 +270,10 @@ class _BakasaGamePageState extends State<BakasaGamePage> {
     final r = round;
     if (r == null) return;
     for (final entry in votes.entries) {
+      if (r.outsiders.contains(entry.key)) {
+        scores[entry.key] = scores[entry.key] ?? 0;
+        continue;
+      }
       final correct = entry.value.where((p) => r.outsiders.contains(p)).length;
       scores[entry.key] = (scores[entry.key] ?? 0) + voterPoints(outsiders: r.outsiders.length, correctPicks: correct);
     }
@@ -374,12 +379,14 @@ class _BakasaGamePageState extends State<BakasaGamePage> {
                 decoration: cardDeco(r: 16),
                 child: Row(children: [
                   Container(
-                    width: 34,
-                    height: 34,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(color: kSky.withValues(alpha: .18), borderRadius: BorderRadius.circular(11)),
-                    child: Text(p.characters.first,
-                        style: const TextStyle(color: kSky, fontWeight: FontWeight.w900, fontSize: 15)),
+                    width: 38,
+                    height: 38,
+                    padding: const EdgeInsets.all(2),
+                    decoration: BoxDecoration(color: const Color(0x14FFFFFF), borderRadius: BorderRadius.circular(12)),
+                    child: Image.asset(
+                      'assets/avatars/${kAvatars[players.indexOf(p) % kAvatars.length]}.png',
+                      fit: BoxFit.contain,
+                    ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -787,6 +794,15 @@ class _BakasaGamePageState extends State<BakasaGamePage> {
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 decoration: cardDeco(r: 16),
                 child: Row(children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    padding: const EdgeInsets.all(2),
+                    margin: const EdgeInsets.only(left: 8),
+                    decoration: BoxDecoration(color: const Color(0x14FFFFFF), borderRadius: BorderRadius.circular(11)),
+                    child: Image.asset('assets/avatars/${kAvatars[players.indexOf(p) % kAvatars.length]}.png',
+                        fit: BoxFit.contain),
+                  ),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(p, style: const TextStyle(color: kTx, fontSize: 15, fontWeight: FontWeight.w800)),
@@ -807,8 +823,13 @@ class _BakasaGamePageState extends State<BakasaGamePage> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('الفئة: ${r?.category ?? ''}', style: const TextStyle(color: kTx2, fontSize: 12)),
           const SizedBox(height: 4),
-          Text('${votes.length} من ${players.length} صوّتوا · ${r?.outsiders.length ?? 0} برّه',
+          Text('${players.length} لاعبين · ${r?.outsiders.length ?? 0} برّه',
               style: const TextStyle(color: kTx2, fontSize: 12)),
+          if (r != null && r.outsiders.length == 1)
+            const Padding(
+              padding: EdgeInsets.only(top: 2),
+              child: Text('كل اللي صوّت صح +١٠٠ · البرّه ٠', style: TextStyle(color: kTx2, fontSize: 11.5)),
+            ),
         ]),
       ),
       const SizedBox(height: 8),

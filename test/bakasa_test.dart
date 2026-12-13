@@ -22,6 +22,14 @@ void main() {
     }
   });
 
+  test('scoring: outsiders never score, voters score by correct picks', () {
+    expect(voterPoints(outsiders: 1, correctPicks: 1), 100);
+    expect(voterPoints(outsiders: 1, correctPicks: 0), 0);
+    expect(voterPoints(outsiders: 2, correctPicks: 2), 200);
+    expect(voterPoints(outsiders: 2, correctPicks: 1), 0);
+    expect(voterPoints(outsiders: 3, correctPicks: 2), 200);
+  });
+
   test('tally picks the majority and returns null on a tie', () {
     final players = ['a', 'b', 'c', 'd'];
     expect(tallyVotes({'a': 'b', 'b': 'b', 'c': 'd'}, players), 'b');
