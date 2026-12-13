@@ -21,17 +21,32 @@ jobs:
         with:
           flutter-version: '3.50.3'
           channel: stable
-      - name: Fetch Stockfish
+      - name: Build Stockfish (armv7, evaluation network kept out of the APK)
         run: |
-          curl -sL -o /tmp/a7.tar https://github.com/official-stockfish/Stockfish/releases/download/sf_16/stockfish-android-armv7-neon.tar
-          curl -sL -o /tmp/a8.tar https://github.com/official-stockfish/Stockfish/releases/download/sf_16/stockfish-android-armv8.tar
-          mkdir -p /tmp/a7 /tmp/a8
-          tar xf /tmp/a7.tar -C /tmp/a7
-          tar xf /tmp/a8.tar -C /tmp/a8
-          mkdir -p android/app/src/main/jniLibs/armeabi-v7a android/app/src/main/jniLibs/arm64-v8a
-          cp /tmp/a7/stockfish/stockfish-android-armv7-neon android/app/src/main/jniLibs/armeabi-v7a/libstockfish.so
-          cp /tmp/a8/stockfish/stockfish-android-armv8 android/app/src/main/jniLibs/arm64-v8a/libstockfish.so
-          ls -l android/app/src/main/jniLibs/*/
+          set -e
+          curl -sL -o /tmp/sf.tar.gz https://github.com/official-stockfish/Stockfish/archive/refs/heads/master.tar.gz
+          tar xf /tmp/sf.tar.gz -C /tmp
+          cd /tmp/Stockfish-master/src
+          NDK="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          export PATH="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH"
+          make -j4 build ARCH=armv7-neon COMP=ndk NDK_PATH="$NDK" CPPFLAGS=-DNNUE_EMBEDDING_OFF
+          NET=$(grep -m1 'define EvalFileDefaultName ' evaluate.h | sed 's/.*"\(nn-[a-z0-9]*\.nnue\)".*/\1/')
+          echo "NET=$NET" >> $GITHUB_ENV
+          mkdir -p "$GITHUB_WORKSPACE/android/app/src/main/jniLibs/armeabi-v7a"
+          cp stockfish "$GITHUB_WORKSPACE/android/app/src/main/jniLibs/armeabi-v7a/libstockfish.so"
+          ls -l "$GITHUB_WORKSPACE/android/app/src/main/jniLibs/armeabi-v7a/"
+      - name: Publish the evaluation network once (separate asset, not in the APK)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          if gh release view engine-net-1 >/dev/null 2>&1; then
+            echo "network release already exists"
+            exit 0
+          fi
+          curl -sL -o "/tmp/$NET" "https://tests.stockfishchess.org/api/nn/$NET"
+          ls -l "/tmp/$NET"
+          gh release create engine-net-1 "/tmp/$NET" -t "Stockfish network" -n "Evaluation network downloaded once by the app."
       - name: Keystore
         run: echo "${{ secrets.SHALLA_KS_B64 }}" | base64 -d > "$RUNNER_TEMP/shalla.jks"
       - name: Build
@@ -41,12 +56,12 @@ jobs:
           SHALLA_KS_PASS: ${{ secrets.SHALLA_KS_PASS }}
         run: |
           flutter pub get
-          flutter build apk --release --target-platform android-arm,android-arm64
+          flutter build apk --release --target-platform android-arm
       - name: Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.4
-          name: "v1.2.4 — تصليح قوانين الشطرنج (تبييت، أخذ بالتجاوز، ترقية)"
+          tag_name: v1.3.0
+          name: "v1.3.0 — نسخة تحديث صغيرة + شاشة تحديث"
           body: |
             إصلاح التبييت: كان بيتأكد من مربعات الرتبة الغلط، فكان مسموح في أوضاع ممنوعة.\nكمان: حقوق التبييت بقت مظبوطة من أول اللعبة، وعلامات الكش والمات في سجل النقلات (كانت بتتحسب على الخصم غلط).\n٣٧ اختبار وحدة للقوانين: التبييت (مسموح/ممنوع في كل حالة)، الأخذ بالتجاوز، الترقية، الكش، الكش مات، الستال ميت، والنقلة اللي بتسيب الملك في كش.
           files: build/app/outputs/flutter-apk/app-release.apk
