@@ -50,6 +50,40 @@ class Chess {
       b[48 + i] = 'P'.codeUnitAt(0);
       b[56 + i] = back.toUpperCase().codeUnitAt(i);
     }
+    whiteToMove = true;
+    ck = cq = CK = CQ = true;
+    ep = -1;
+    half = 0;
+    full = 1;
+    sanList.clear();
+  }
+
+  /// Load a FEN position (board, side, castling rights, en-passant square).
+  void loadFen(String fen) {
+    final parts = fen.trim().split(RegExp(r'\s+'));
+    for (var i = 0; i < 64; i++) {
+      b[i] = 0;
+    }
+    var idx = 0;
+    for (final ch in parts[0].split('')) {
+      if (ch == '/') continue;
+      final digit = int.tryParse(ch);
+      if (digit != null) {
+        idx += digit;
+      } else {
+        b[idx++] = ch.codeUnitAt(0);
+      }
+    }
+    whiteToMove = parts.length < 2 || parts[1] == 'w';
+    final rights = parts.length < 3 ? '-' : parts[2];
+    ck = rights.contains('K');
+    cq = rights.contains('Q');
+    CK = rights.contains('k');
+    CQ = rights.contains('q');
+    ep = (parts.length < 4 || parts[3] == '-') ? -1 : fromAlgebraic(parts[3]);
+    half = parts.length < 5 ? 0 : (int.tryParse(parts[4]) ?? 0);
+    full = parts.length < 6 ? 1 : (int.tryParse(parts[5]) ?? 1);
+    sanList.clear();
   }
 
   Chess clone() {
@@ -187,18 +221,20 @@ class Chess {
         }
         // castling: king and rook untouched, squares empty, king not through check
         final homeRow = me == 1 ? 7 : 0;
-        if (i == homeRow * 8 + 4) {
+        final base = homeRow * 8; // a1 = 56 for white, a8 = 0 for black
+        if (i == base + 4) {
           final canK = me == 1 ? ck : CK;
           final canQ = me == 1 ? cq : CQ;
-          if (canK && b[homeRow * 8 + 5] == 0 && b[homeRow * 8 + 6] == 0 &&
-              (b[homeRow * 8 + 7] | 32) == 'r'.codeUnitAt(0) &&
-              !attacked(homeRow * 8 + 4, -me) && !attacked(homeRow * 8 + 5, -me) && !attacked(homeRow * 8 + 6, -me)) {
-            out.add(Move(i, homeRow * 8 + 6, castle: true));
+          final kingOk = !attacked(base + 4, -me);
+          if (canK && b[base + 5] == 0 && b[base + 6] == 0 &&
+              (b[base + 7] | 32) == 'r'.codeUnitAt(0) &&
+              kingOk && !attacked(base + 5, -me) && !attacked(base + 6, -me)) {
+            out.add(Move(i, base + 6, castle: true));
           }
-          if (canQ && b[homeRow * 8 + 3] == 0 && b[homeRow * 8 + 2] == 0 && b[homeRow * 8 + 1] == 0 &&
-              (b[homeRow * 8] | 32) == 'r'.codeUnitAt(0) &&
-              !attacked(homeRow * 8 + 4, -me) && !attacked(homeRow * 8 + 3, -me) && !attacked(homeRow * 8 + 2, -me)) {
-            out.add(Move(i, homeRow * 8 + 2, castle: true));
+          if (canQ && b[base + 3] == 0 && b[base + 2] == 0 && b[base + 1] == 0 &&
+              (b[base] | 32) == 'r'.codeUnitAt(0) &&
+              kingOk && !attacked(base + 3, -me) && !attacked(base + 2, -me)) {
+            out.add(Move(i, base + 2, castle: true));
           }
         }
       } else {
@@ -295,7 +331,7 @@ class Chess {
       final base = m.to == 62 || m.to == 6 ? 'O-O' : 'O-O-O';
       final c = clone();
       c.applyRaw(m);
-      return base + (c.inCheck(!whiteToMove) ? (c.legal().isEmpty ? '#' : '+') : '');
+      return base + (c.inCheck(c.whiteToMove) ? (c.legal().isEmpty ? '#' : '+') : '');
     }
     final cap = b[m.to] != 0 || m.ep;
     final sb = StringBuffer();
@@ -321,7 +357,7 @@ class Chess {
     }
     final c = clone();
     c.applyRaw(m);
-    if (c.inCheck(!c.whiteToMove)) sb.write(c.legal().isEmpty ? '#' : '+');
+    if (c.inCheck(c.whiteToMove)) sb.write(c.legal().isEmpty ? '#' : '+');
     return sb.toString();
   }
 
