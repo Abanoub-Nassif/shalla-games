@@ -6,6 +6,7 @@ import 'bakasa.dart';
 import 'bt.dart';
 import 'avatar_picker.dart';
 import 'engine.dart';
+import 'analysis_page.dart';
 
 const kBg = Color(0xFF141021), kBg2 = Color(0xFF1B1530), kCard = Color(0xFF221A38);
 const kCard2 = Color(0xFF2A2145), kLine = Color(0x14FFFFFF);
@@ -591,62 +592,16 @@ class _ChessPageState extends State<ChessPage> {
   Future<void> analyse() async {
     setState(() => analyzing = true);
     final moves = List<Move>.from(played);
-    review.clear();
-    StockfishEngine? eng;
-    try {
-      eng = await StockfishEngine.instance();
-    } catch (_) {
-      eng = null;
-    }
-    if (eng == null) {
-      // fallback: built-in evaluator, clearly labelled
-      final start = Chess();
-      for (final m in moves) {
-        final before = start.evaluate();
-        start.apply(m);
-        final after = start.evaluate();
-        final delta = (before - after) * (start.whiteToMove ? -1 : 1);
-        review.add('${start.sanList.last}   ${delta >= 0 ? '+' : '-'}${(delta.abs() / 100).toStringAsFixed(1)}');
-      }
-      if (mounted) setState(() => analyzing = false);
-      return;
-    }
-    final board = Chess();
-    final ucis = <String>[];
     final sans = <String>[];
-    int? prevWhite;
+    final c = Chess();
     for (final m in moves) {
-      final whiteToMoveBefore = board.whiteToMove;
-      board.apply(m);
-      sans.add(board.sanList.isEmpty ? '' : board.sanList.last);
-      ucis.add(m.uci);
-      EngineEval ev;
-      try {
-        ev = await eng.analyse(ucis, movetimeMs: 300);
-      } catch (_) {
-        ev = const EngineEval();
-      }
-      final white = ev.whiteCp(board.whiteToMove);
-      String mark = '·';
-      if (prevWhite != null) {
-        final loss = whiteToMoveBefore ? prevWhite - white : white - prevWhite;
-        if (loss > 250) {
-          mark = '??';
-        } else if (loss > 120) {
-          mark = '?!';
-        } else if (loss < -120) {
-          mark = '++';
-        }
-      }
-      prevWhite = white;
-      final noData = ev.depth == null && ev.cp == null && ev.mate == null;
-      final txt = noData
-          ? '؟'
-          : '${ev.mate != null ? 'M${ev.mate}' : (white / 100).toStringAsFixed(1)}'
-              '${ev.depth != null ? ' · d${ev.depth}' : ''}';
-      review.add('${sans.last}   $txt   $mark');
+      c.apply(m);
+      sans.add(c.sanList.isEmpty ? m.uci : c.sanList.last);
     }
-    if (mounted) setState(() => analyzing = false);
+    setState(() => analyzing = false);
+    if (!mounted) return;
+    await Navigator.push(context,
+        MaterialPageRoute(builder: (_) => AnalysisPage(moves: moves, sans: sans, whiteAtBottom: true)));
   }
 
   @override
@@ -710,11 +665,13 @@ class _ChessPageState extends State<ChessPage> {
                   pill(game.white ? 'دور ${mySide == 1 ? 'الأبيض' : 'الأسود'}' : 'دور ${mySide == -1 ? 'الأبيض' : 'الأسود'}', kTx2),
               ]),
               const Spacer(flex: 1),
-              SizedBox(height: barH, child: _playerRow(topName, topWhite, topWhite ? clockW : clockB, topTurn && result == null)),
+              SizedBox(height: barH, child: _playerRow(widget.local ? '' : topName, topWhite, topWhite ? clockW : clockB, topTurn && result == null)),
               SizedBox(height: gap),
-              _boardArea(cons, compact),
+              widget.local && !game.white
+                  ? RotatedBox(quarterTurns: 2, child: _boardArea(cons, compact))
+                  : _boardArea(cons, compact),
               SizedBox(height: gap),
-              SizedBox(height: barH, child: _playerRow(botName, !topWhite, !topWhite ? clockW : clockB, botTurn && result == null)),
+              SizedBox(height: barH, child: _playerRow(widget.local ? '' : botName, !topWhite, !topWhite ? clockW : clockB, botTurn && result == null)),
               const Spacer(flex: 1),
               if (result != null) ...[
                 Container(
