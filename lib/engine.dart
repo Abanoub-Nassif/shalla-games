@@ -46,9 +46,9 @@ class StockfishEngine {
 
   static Future<StockfishEngine> start() async {
     const ch = MethodChannel('shalla/bt');
-    final path = await ch.invokeMethod<String>('extractEngine');
-    if (path == null || path.isEmpty) throw StateError('engine not extracted');
-    final p = await Process.start(path, const <String>[], workingDirectory: path.substring(0, path.lastIndexOf('/')));
+    final dir = await ch.invokeMethod<String>('nativeLibDir');
+    if (dir == null || dir.isEmpty) throw StateError('no native lib dir');
+    final p = await Process.start('$dir/libstockfish.so', const <String>[], workingDirectory: dir);
     final e = StockfishEngine._(p);
     e._send('uci');
     await e._awaitReady();

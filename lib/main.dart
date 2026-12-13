@@ -503,11 +503,11 @@ class _ChessPageState extends State<ChessPage> {
       end(st.result!, st.reason!);
       return;
     }
-    if (widget.local) flipped = !game.white;
     setState(() {});
   }
 
   void end(String r, String why) {
+    if (played.isEmpty && why != 'time') return;
     setState(() {
       result = r;
       reason = why;
@@ -606,7 +606,7 @@ class _ChessPageState extends State<ChessPage> {
         start.apply(m);
         final after = start.evaluate();
         final delta = (before - after) * (start.whiteToMove ? -1 : 1);
-        review.add('${start.sanList.last}   ${delta >= 0 ? '✔' : '✘'} ${(delta / 100).toStringAsFixed(1)}');
+        review.add('${start.sanList.last}   ${delta >= 0 ? '+' : '-'}${(delta.abs() / 100).toStringAsFixed(1)}');
       }
       if (mounted) setState(() => analyzing = false);
       return;
@@ -635,11 +635,15 @@ class _ChessPageState extends State<ChessPage> {
         } else if (loss > 120) {
           mark = '?!';
         } else if (loss < -120) {
-          mark = '✔';
+          mark = '++';
         }
       }
       prevWhite = white;
-      final txt = ev.mate != null ? 'M${ev.mate}' : (white / 100).toStringAsFixed(1);
+      final noData = ev.depth == null && ev.cp == null && ev.mate == null;
+      final txt = noData
+          ? '؟'
+          : '${ev.mate != null ? 'M${ev.mate}' : (white / 100).toStringAsFixed(1)}'
+              '${ev.depth != null ? ' · d${ev.depth}' : ''}';
       review.add('${sans.last}   $txt   $mark');
     }
     if (mounted) setState(() => analyzing = false);

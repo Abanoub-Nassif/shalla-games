@@ -33,21 +33,7 @@ class MainActivity : FlutterActivity() {
                         } catch (e: Throwable) { false }
                         result.success(on)
                     }
-                    "extractEngine" -> {
-                        try {
-                            val abi = if (android.os.Build.SUPPORTED_ABIS.any { it.contains("arm64") }) "arm64-v8a" else "armeabi-v7a"
-                            val dir = java.io.File(filesDir, "engine")
-                            dir.mkdirs()
-                            val out = java.io.File(dir, "libstockfish.so")
-                            assets.open("flutter_assets/assets/engine/$abi/libstockfish.so").use { input ->
-                                out.outputStream().use { input.copyTo(it) }
-                            }
-                            out.setExecutable(true, false)
-                            result.success(out.absolutePath)
-                        } catch (e: Throwable) {
-                            result.error("extractEngine", e.message, null)
-                        }
-                    }
+                    "nativeLibDir" -> result.success(applicationInfo.nativeLibraryDir)
                     else -> result.notImplemented()
                 }
             }
