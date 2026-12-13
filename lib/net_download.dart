@@ -8,7 +8,7 @@ import 'package:path_provider/path_provider.dart';
 /// The Stockfish evaluation network is not shipped inside the APK (it is
 /// ~132 MB); it is downloaded once, kept in the app's own folder, and reused by
 /// every later update.
-const String kNetFileName = 'nn-bddd9d57eb87.nnue';
+const String kNetFileName = 'nn-f12a5c2e781c.nnue';
 const String kNetUrl =
     'https://github.com/Abanoub-Nassif/shalla-games/releases/download/engine-net-1/$kNetFileName';
 
