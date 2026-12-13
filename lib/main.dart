@@ -428,6 +428,12 @@ class _ChessPageState extends State<ChessPage> {
     super.initState();
     link = widget.link;
     since = DateTime.now().millisecondsSinceEpoch;
+    SharedPreferences.getInstance().then((p) {
+      final saved = p.getInt('boardTheme');
+      if (mounted && saved != null && saved >= 0 && saved < kBoardThemes.length) {
+        setState(() => themeIndex = saved);
+      }
+    });
     ticker = Timer.periodic(const Duration(milliseconds: 500), (_) {
       if (!mounted || result != null) return;
       final side = game.white;
@@ -665,6 +671,8 @@ class _ChessPageState extends State<ChessPage> {
                 const Spacer(),
                 if (!widget.local && result == null)
                   pill(game.white ? 'دور ${mySide == 1 ? 'الأبيض' : 'الأسود'}' : 'دور ${mySide == -1 ? 'الأبيض' : 'الأسود'}', kTx2),
+                const SizedBox(width: 6),
+                _themeButton(),
               ]),
               const SizedBox(height: 6),
               SizedBox(height: barH, child: _playerRow(widget.local ? '' : topName, topWhite, topWhite ? clockW : clockB, topTurn && result == null)),
@@ -726,6 +734,88 @@ class _ChessPageState extends State<ChessPage> {
     );
   }
 
+  Widget _swatch(BoardTheme t, {double s = 9}) {
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      Row(mainAxisSize: MainAxisSize.min, children: [
+        Container(width: s, height: s, color: t.light),
+        Container(width: s, height: s, color: t.dark),
+      ]),
+      Row(mainAxisSize: MainAxisSize.min, children: [
+        Container(width: s, height: s, color: t.dark),
+        Container(width: s, height: s, color: t.light),
+      ]),
+    ]);
+  }
+
+  Widget _themeButton() {
+    final t = kBoardThemes[themeIndex];
+    return InkWell(
+      key: const Key('theme_btn'),
+      borderRadius: BorderRadius.circular(8),
+      onTap: _pickTheme,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        decoration: BoxDecoration(
+          color: ChessPalette.card,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: Colors.white12),
+        ),
+        child: _swatch(t),
+      ),
+    );
+  }
+
+  Future<void> _pickTheme() async {
+    final picked = await showModalBottomSheet<int>(
+      context: context,
+      backgroundColor: ChessPalette.card,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
+      builder: (_) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Text('شكل الرقعة', style: TextStyle(color: ChessPalette.text, fontWeight: FontWeight.w900, fontSize: 16)),
+            const SizedBox(height: 12),
+            for (var i = 0; i < kBoardThemes.length; i++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => Navigator.pop(context, i),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: i == themeIndex ? ChessPalette.green.withValues(alpha: .16) : Colors.transparent,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: i == themeIndex ? ChessPalette.green : Colors.white24),
+                    ),
+                    child: Row(children: [
+                      _swatch(kBoardThemes[i], s: 15),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(kBoardThemes[i].name,
+                            style: const TextStyle(color: ChessPalette.text, fontWeight: FontWeight.w700, fontSize: 15)),
+                      ),
+                      if (i == themeIndex)
+                        Container(
+                          width: 10,
+                          height: 10,
+                          decoration: const BoxDecoration(color: ChessPalette.green, shape: BoxShape.circle),
+                        ),
+                    ]),
+                  ),
+                ),
+              ),
+          ]),
+        ),
+      ),
+    );
+    if (picked == null) return;
+    setState(() => themeIndex = picked);
+    final p = await SharedPreferences.getInstance();
+    await p.setInt('boardTheme', picked);
+  }
+
   Future<void> _confirmResign() async {
     final ok = await showDialog<bool>(
       context: context,
@@ -778,13 +868,14 @@ class _ChessPageState extends State<ChessPage> {
 
   Widget _movesPanel() {
     final sans = game.sanList;
+    const panelDeco = BoxDecoration(color: ChessPalette.moveStrip, borderRadius: BorderRadius.all(Radius.circular(10)));
     if (sans.isEmpty) {
       return Container(
         width: double.infinity,
         padding: const EdgeInsets.all(12),
-        decoration: cardDeco(r: 14),
+        decoration: panelDeco,
         child: Text('لسه مفيش نقلات — ابدأ اللعب',
-            style: TextStyle(color: kTx2.withValues(alpha: .7), fontSize: 12)),
+            style: TextStyle(color: ChessPalette.textDim.withValues(alpha: .8), fontSize: 12)),
       );
     }
     final rows = <Widget>[];
@@ -792,53 +883,73 @@ class _ChessPageState extends State<ChessPage> {
       final n = i ~/ 2 + 1;
       final w = sans[i];
       final b = i + 1 < sans.length ? sans[i + 1] : '';
-      rows.add(Padding(
-        padding: const EdgeInsets.symmetric(vertical: 3),
+      final last = i == sans.length - 1 || i + 1 == sans.length - 1;
+      rows.add(Container(
+        color: last ? const Color(0x1FFFFFFF) : Colors.transparent,
+        padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 6),
         child: Row(children: [
-          SizedBox(width: 26, child: Text('$n.', style: TextStyle(color: kTx2.withValues(alpha: .7), fontSize: 12))),
-          Expanded(child: Text(w, style: const TextStyle(color: kTx, fontSize: 13, fontWeight: FontWeight.w700))),
-          Expanded(child: Text(b, style: TextStyle(color: kTx.withValues(alpha: .85), fontSize: 13))),
+          SizedBox(width: 26, child: Text('$n.', style: const TextStyle(color: ChessPalette.textDim, fontSize: 12))),
+          Expanded(
+              child: Text(w,
+                  style: const TextStyle(color: ChessPalette.text, fontSize: 13, fontWeight: FontWeight.w700))),
+          Expanded(child: Text(b, style: const TextStyle(color: ChessPalette.text, fontSize: 13))),
         ]),
       ));
     }
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: cardDeco(r: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+      decoration: panelDeco,
       child: ListView(reverse: true, children: rows.reversed.toList()),
     );
   }
 
   Widget _playerRow(String who, bool white, int ms, bool turn) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: cardDeco(r: 14),
+        decoration: BoxDecoration(
+          color: ChessPalette.card,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: Colors.white12),
+        ),
         child: Row(children: [
           Container(
-            width: 28,
-            height: 28,
+            width: 30,
+            height: 30,
             decoration: BoxDecoration(color: const Color(0x14FFFFFF), borderRadius: BorderRadius.circular(9)),
             padding: const EdgeInsets.all(3),
             child: Image.asset('assets/pieces/${white ? 'wK' : 'bK'}.png', fit: BoxFit.contain),
           ),
           const SizedBox(width: 8),
-          Expanded(
+          Flexible(
             child: Text(who,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: kTx, fontWeight: FontWeight.w800, fontSize: 16)),
+                style: const TextStyle(color: ChessPalette.text, fontWeight: FontWeight.w800, fontSize: 15)),
           ),
+          const SizedBox(width: 6),
           Container(
-            width: 88,
-            height: 36,
-            alignment: Alignment.center,
+            width: 140,
+            height: 40,
+            padding: const EdgeInsets.only(left: 8, right: 10),
             decoration: BoxDecoration(
-                color: turn ? kAmber : const Color(0x14FFFFFF), borderRadius: BorderRadius.circular(10)),
-            child: Text(fmt(rem(white)),
-                style: TextStyle(
-                    color: turn ? const Color(0xFF231A00) : kTx,
-                    fontSize: 22,
-                    fontWeight: FontWeight.w900,
-                    fontFeatures: const [FontFeature.tabularFigures()])),
+              color: turn ? ChessPalette.text : ChessPalette.bg,
+              borderRadius: BorderRadius.circular(3),
+            ),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.access_time,
+                    size: 14, color: turn ? const Color(0x99262421) : ChessPalette.textDim),
+                const SizedBox(width: 6),
+                Text(fmt(rem(white)),
+                    style: TextStyle(
+                        color: turn ? ChessPalette.bg : ChessPalette.text,
+                        fontSize: 24,
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: const [FontFeature.tabularFigures()])),
+              ]),
+            ),
           ),
         ]),
       );
@@ -887,6 +998,34 @@ class _ChessPageState extends State<ChessPage> {
                 if (isTarget && p != 0)
                   Container(decoration: BoxDecoration(border: Border.all(color: const Color(0x88404040), width: 3))),
                 if (i == lastFrom || i == lastTo) Container(color: kAmber.withValues(alpha: .18)),
+                if (r == 7)
+                  Positioned(
+                    right: cell * .05,
+                    bottom: cell * .02,
+                    child: Text(
+                      String.fromCharCode(97 + (i % 8)),
+                      style: TextStyle(
+                        fontSize: cell * 8 * .028,
+                        fontWeight: FontWeight.w600,
+                        height: 1,
+                        color: dark ? kBoardThemes[themeIndex].light : kBoardThemes[themeIndex].dark,
+                      ),
+                    ),
+                  ),
+                if (c == 0)
+                  Positioned(
+                    left: cell * .05,
+                    top: cell * .02,
+                    child: Text(
+                      '${8 - (i ~/ 8)}',
+                      style: TextStyle(
+                        fontSize: cell * 8 * .028,
+                        fontWeight: FontWeight.w600,
+                        height: 1,
+                        color: dark ? kBoardThemes[themeIndex].light : kBoardThemes[themeIndex].dark,
+                      ),
+                    ),
+                  ),
               ]),
             ),
           ),
