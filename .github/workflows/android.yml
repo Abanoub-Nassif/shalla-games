@@ -43,7 +43,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.2.4
-          name: v1.2.4 — قوانين الشطرنج: تبييت + أخذ بالتجاوز + ترقية
+          name: "v1.2.4 — تصليح قوانين الشطرنج (تبييت، أخذ بالتجاوز، ترقية)"
           body: |
-            Stockfish 16 engine bundled (offline), designed chess piece set, square board layout, avatar screen scroll fix, engine test button.
+            إصلاح التبييت: كان بيتأكد من مربعات الرتبة الغلط، فكان مسموح في أوضاع ممنوعة.\nكمان: حقوق التبييت بقت مظبوطة من أول اللعبة، وعلامات الكش والمات في سجل النقلات (كانت بتتحسب على الخصم غلط).\n٣٧ اختبار وحدة للقوانين: التبييت (مسموح/ممنوع في كل حالة)، الأخذ بالتجاوز، الترقية، الكش، الكش مات، الستال ميت، والنقلة اللي بتسيب الملك في كش.
           files: build/app/outputs/flutter-apk/app-release.apk
