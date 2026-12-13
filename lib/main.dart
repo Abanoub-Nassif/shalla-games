@@ -664,15 +664,14 @@ class _ChessPageState extends State<ChessPage> {
                 if (!widget.local && result == null)
                   pill(game.white ? 'دور ${mySide == 1 ? 'الأبيض' : 'الأسود'}' : 'دور ${mySide == -1 ? 'الأبيض' : 'الأسود'}', kTx2),
               ]),
-              const Spacer(flex: 1),
+              const SizedBox(height: 6),
               SizedBox(height: barH, child: _playerRow(widget.local ? '' : topName, topWhite, topWhite ? clockW : clockB, topTurn && result == null)),
               SizedBox(height: gap),
-              widget.local && !game.white
-                  ? RotatedBox(quarterTurns: 2, child: _boardArea(cons, compact))
-                  : _boardArea(cons, compact),
+              _boardArea(cons, compact),
               SizedBox(height: gap),
               SizedBox(height: barH, child: _playerRow(widget.local ? '' : botName, !topWhite, !topWhite ? clockW : clockB, botTurn && result == null)),
-              const Spacer(flex: 1),
+              const SizedBox(height: 6),
+              if (result == null) Expanded(child: _movesPanel()) else const Spacer(flex: 1),
               if (result != null) ...[
                 Container(
                   width: double.infinity,
@@ -768,11 +767,44 @@ class _ChessPageState extends State<ChessPage> {
     final gap = compact ? 4.0 : 8.0;
     final bottom = result == null ? 48.0 : 150.0;
     // padding(16) + status pill row(30) + two bars + two gaps + bottom action
-    final chrome = 16 + 30 + barH * 2 + gap * 2 + bottom;
+    final chrome = 16 + 30 + barH * 2 + gap * 2 + 12 + bottom;
     final raw = [cons.maxWidth - 8, cons.maxHeight - chrome, 560.0].reduce((a, b) => a < b ? a : b);
     final dpr = MediaQuery.of(context).devicePixelRatio;
     final cell = ((raw < 96 ? 96.0 : raw) * dpr / 8).floorToDouble() / dpr;
     return SizedBox.square(dimension: cell * 8, child: _board(cell));
+  }
+
+  Widget _movesPanel() {
+    final sans = game.sanList;
+    if (sans.isEmpty) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(12),
+        decoration: cardDeco(r: 14),
+        child: Text('لسه مفيش نقلات — ابدأ اللعب',
+            style: TextStyle(color: kTx2.withValues(alpha: .7), fontSize: 12)),
+      );
+    }
+    final rows = <Widget>[];
+    for (var i = 0; i < sans.length; i += 2) {
+      final n = i ~/ 2 + 1;
+      final w = sans[i];
+      final b = i + 1 < sans.length ? sans[i + 1] : '';
+      rows.add(Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(children: [
+          SizedBox(width: 26, child: Text('$n.', style: TextStyle(color: kTx2.withValues(alpha: .7), fontSize: 12))),
+          Expanded(child: Text(w, style: const TextStyle(color: kTx, fontSize: 13, fontWeight: FontWeight.w700))),
+          Expanded(child: Text(b, style: TextStyle(color: kTx.withValues(alpha: .85), fontSize: 13))),
+        ]),
+      ));
+    }
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: cardDeco(r: 14),
+      child: ListView(reverse: true, children: rows.reversed.toList()),
+    );
   }
 
   Widget _playerRow(String who, bool white, int ms, bool turn) => Container(
@@ -836,10 +868,13 @@ class _ChessPageState extends State<ChessPage> {
                   FractionallySizedBox(
                     widthFactor: .88,
                     heightFactor: .88,
-                    child: Image.asset(
-                      'assets/pieces/${isWhite(p) ? 'w' : 'b'}${String.fromCharCode(p).toUpperCase()}.png',
-                      fit: BoxFit.contain,
-                      gaplessPlayback: true,
+                    child: RotatedBox(
+                      quarterTurns: widget.local && !game.white ? 2 : 0,
+                      child: Image.asset(
+                        'assets/pieces/${isWhite(p) ? 'w' : 'b'}${String.fromCharCode(p).toUpperCase()}.png',
+                        fit: BoxFit.contain,
+                        gaplessPlayback: true,
+                      ),
                     ),
                   ),
                 if (isTarget && p == 0)
