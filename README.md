@@ -1,34 +1,17 @@
-# الشلة جيمز 1.0 (Shalla Games)
+# shalla_games
 
-لعبة شطرنج وبكاسة على البلوتوث، **من غير إنترنت**. تطبيق أندرويد أصلي بـJava (مفيش WebView، مفيش Kotlin).
+A new Flutter project.
 
-## التنزيل
+## Getting Started
 
-نزّل ملف واحد وجرّبه على طول:
+This project is a starting point for a Flutter application.
 
-**`ShallaGames-1.0.apk`** — 79,763,476 بايت · sha256 `06975778777be6db8dcf0f64032534e5fdb5c994a86d139277746054e17d361e`
+A few resources to get you started if this is your first Flutter project:
 
-https://github.com/Abanoub-Nassif/shalla-games/releases/download/v1.0/ShallaGames-1.0.apk
+- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
+- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
+- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
 
-بعد التنزيل اتأكد من البصمة:
-
-```
-sha256sum ShallaGames-1.0.apk
-```
-
-### بديل: الأجزاء الأربعة
-
-لو التحميل الكبير اتقطع عندك، فيه نفس الـAPK متقسّم ٤ أجزاء على نفس الـrelease. نزّلهم كلهم في نفس الفولدر ولزقهم بالترتيب:
-
-```
-cat ShallaGames-1.0.apk.part-0 ShallaGames-1.0.apk.part-1 \
-    ShallaGames-1.0.apk.part-2 ShallaGames-1.0.apk.part-3 > ShallaGames-1.0.apk
-```
-
-على ويندوز (PowerShell):
-
-```
-cmd /c copy /b ShallaGames-1.0.apk.part-0+ShallaGames-1.0.apk.part-1+ShallaGames-1.0.apk.part-2+ShallaGames-1.0.apk.part-3 ShallaGames-1.0.apk
-```
-
-وفي المستودع workflow اسمه `join-apk` بيلزق الأجزا
+For help getting started with Flutter development, view the
+[online documentation](https://docs.flutter.dev/), which offers tutorials,
+samples, guidance on mobile development, and a full API reference.
