@@ -8,7 +8,7 @@ import 'main.dart';
 
 /// Word packs for بكاسة. Every round picks one category + one secret word.
 const Map<String, List<String>> kBakasaPacks = {
-  'أكل': ['كشري', 'ملوخية', 'بيتزا', 'كبسة', 'فطير مشلتت', 'شاورما', 'مسقعة', 'بامية', 'محشي', 'كفتة'],
+  'أكلات مصرية': ['كشري', 'ملوخية', 'بيتزا', 'كبسة', 'فطير مشلتت', 'شاورما', 'مسقعة', 'بامية', 'محشي', 'كفتة'],
   'أماكن': ['الأهرامات', 'الكورنيش', 'مول العرب', 'المترو', 'الجامعة', 'المستشفى', 'السوق', 'الشاطئ', 'المطار', 'السينما'],
   'شغل': ['اجتماع', 'كوباية شاي', 'إيميل', 'أوفر تايم', 'مشروع جديد', 'رئيس', 'عميل', 'فاتورة', 'سيرة ذاتية', 'استقالة'],
   'رياضة': ['كورة قدم', 'جيم', 'سباحة', 'جري', 'ماتش نهائي', 'مدرب', 'إصابة', 'طقم فريق', 'ملعب', 'تحكيم'],
@@ -16,16 +16,19 @@ const Map<String, List<String>> kBakasaPacks = {
   'بيت': ['مطبخ', 'تلفزيون', 'غسالة', 'كنبة', 'لمبة', 'سجادة', 'شفاط', 'دولاب', 'باب', 'سطح'],
 };
 
-/// Spyfall-style round rules: how many outsiders for a given table size.
 int outsidersFor(int players) {
-  if (players <= 4) return 1;
   if (players <= 6) return 1;
   if (players <= 8) return 2;
   return 3;
 }
 
-/// Tally votes: name -> target. Returns the accused (most votes, random on tie)
-/// or null when there is a tie for the top.
+/// Points for one voter given how many outsiders they picked correctly.
+int voterPoints({required int outsiders, required int correctPicks}) {
+  if (outsiders <= 1) return correctPicks >= 1 ? 100 : 0;
+  if (outsiders == 2) return correctPicks >= 2 ? 200 : 0;
+  return correctPicks * 100;
+}
+
 String? tallyVotes(Map<String, String> votes, List<String> players) {
   final counts = <String, int>{};
   for (final t in votes.values) {
@@ -49,28 +52,27 @@ class BakasaRound {
   const BakasaRound({required this.category, required this.word, required this.players, required this.outsiders});
 }
 
-BakasaRound makeRound(List<String> players, Random rnd) {
-  final cat = kBakasaPacks.keys.elementAt(rnd.nextInt(kBakasaPacks.length));
+BakasaRound makeRound(List<String> players, Random rnd, {String? category, int? outsiders, bool fakeWord = false}) {
+  final cat = category ?? kBakasaPacks.keys.elementAt(rnd.nextInt(kBakasaPacks.length));
   final words = kBakasaPacks[cat]!;
   final word = words[rnd.nextInt(words.length)];
-  final n = outsidersFor(players.length).clamp(1, players.length - 1);
+  final n = (outsiders ?? outsidersFor(players.length)).clamp(1, max(1, players.length - 1)).toInt();
   final shuffled = List<String>.from(players)..shuffle(rnd);
   return BakasaRound(category: cat, word: word, players: List<String>.from(players), outsiders: shuffled.take(n).toSet());
 }
 
-enum BakasaPhase { lobby, scribble, questions, voting, reveal }
+enum BkPhase { lobby, setup, closed, scratch, word, outsider, questions, voting, result }
 
 class BakasaGamePage extends StatefulWidget {
   final BtService bt;
   final String name;
   final Link? link;
-  final BakasaPhase? demoPhase;
+  final BkPhase? demoPhase;
   final String? demoWord;
   final String? demoCategory;
   final bool demoOutsider;
   final List<String>? demoPlayers;
-  final Map<String, String>? demoHints;
-  final String? demoOutcome;
+  final Map<String, int>? demoScores;
   const BakasaGamePage({
     super.key,
     required this.bt,
@@ -81,8 +83,7 @@ class BakasaGamePage extends StatefulWidget {
     this.demoCategory,
     this.demoOutsider = false,
     this.demoPlayers,
-    this.demoHints,
-    this.demoOutcome,
+    this.demoScores,
   });
 
   @override
@@ -96,17 +97,24 @@ class _BakasaGamePageState extends State<BakasaGamePage> {
   final List<Link> guests = [];
   final Map<String, Link> guestLinks = {};
   final List<String> players = [];
-  final Map<String, String> hints = {};
-  final Map<String, String> votes = {};
-  BakasaPhase phase = BakasaPhase.lobby;
+  final Map<String, int> scores = {};
+  final Map<String, Set<String>> votes = {};
+  BkPhase phase = BkPhase.lobby;
   BakasaRound? round;
   String? myWord;
   String? myCategory;
   bool amOutsider = false;
-  String? accused;
-  String? outcome;
   int roundNo = 0;
-  final hintCtl = TextEditingController();
+
+  // host setup
+  String setupCat = kBakasaPacks.keys.first;
+  int setupOutsiders = 1;
+  bool fakeWordForOutsiders = false;
+  bool showOutsidersAsTeam = true;
+
+  // reveal state
+  double scratched = 0;
+  final Set<int> scratchedCells = {};
   StreamSubscription? sub;
   final rnd = Random();
 
@@ -115,18 +123,26 @@ class _BakasaGamePageState extends State<BakasaGamePage> {
     super.initState();
     link = widget.link;
     players.add(widget.name);
+    scores[widget.name] = 0;
     if (widget.demoPlayers != null) {
       players
         ..clear()
         ..addAll(widget.demoPlayers!);
-      phase = widget.demoPhase ?? BakasaPhase.lobby;
+      for (final p in players) {
+        scores[p] = 0;
+      }
+      if (widget.demoScores != null) scores.addAll(widget.demoScores!);
+      phase = widget.demoPhase ?? BkPhase.lobby;
       myWord = widget.demoWord;
       myCategory = widget.demoCategory;
       amOutsider = widget.demoOutsider;
-      if (widget.demoHints != null) hints.addAll(widget.demoHints!);
-      outcome = widget.demoOutcome;
-      roundNo = 1;
-      round = BakasaRound(category: widget.demoCategory ?? '', word: widget.demoWord ?? '', players: players, outsiders: {players.last});
+      roundNo = 2;
+      round = BakasaRound(
+          category: widget.demoCategory ?? 'أكلات مصرية',
+          word: widget.demoWord ?? 'كشري',
+          players: players,
+          outsiders: {players.last});
+      setupOutsiders = outsidersFor(players.length);
       return;
     }
     if (link != null) {
@@ -144,7 +160,6 @@ class _BakasaGamePageState extends State<BakasaGamePage> {
   @override
   void dispose() {
     sub?.cancel();
-    hintCtl.dispose();
     super.dispose();
   }
 
@@ -155,373 +170,627 @@ class _BakasaGamePageState extends State<BakasaGamePage> {
   }
 
   void _onGuestMessage(Link l, Map<String, dynamic> m) {
-    if (m['t'] == 'bk_hello') {
+    final t = m['t'];
+    if (t == 'bk_hello') {
       final n = '${m['name']}';
       guestLinks[n] = l;
       if (!players.contains(n)) players.add(n);
-      l.send({'t': 'bk_players', 'players': players});
-      _broadcast({'t': 'bk_players', 'players': players});
+      scores.putIfAbsent(n, () => 0);
+      final roster = {'t': 'bk_players', 'players': players};
+      l.send(roster);
+      _broadcast(roster);
       setState(() {});
-      return;
-    }
-    if (m['t'] == 'bk_hint') {
-      setState(() => hints['${m['from']}'] = '${m['text']}');
-      _broadcast({'t': 'bk_hints', 'hints': hints});
-      return;
-    }
-    if (m['t'] == 'bk_vote') {
-      setState(() => votes['${m['from']}'] = '${m['target']}');
-      return;
+    } else if (t == 'bk_vote') {
+      final from = '${m['from']}';
+      final picks = (m['picks'] as List).map((e) => '$e').toSet();
+      setState(() => votes[from] = picks);
     }
   }
 
   void _onMessage(Map<String, dynamic> m) {
     final t = m['t'];
-    if (t == 'bk_hello') {
-      final n = '${m['name']}';
-      if (!players.contains(n)) players.add(n);
-      setState(() {});
-    } else if (t == 'bk_players') {
-      final list = (m['players'] as List).map((e) => '$e').toList();
+    if (t == 'bk_players') {
       setState(() {
         players
           ..clear()
-          ..addAll(list);
+          ..addAll((m['players'] as List).map((e) => '$e'));
+        for (final p in players) {
+          scores.putIfAbsent(p, () => 0);
+        }
       });
-    } else if (t == 'bk_role') {
+    } else if (t == 'bk_card') {
       setState(() {
         myWord = m['word'] == null ? null : '${m['word']}';
         myCategory = '${m['cat']}';
         amOutsider = m['word'] == null;
         roundNo = (m['round'] as num).toInt();
-        phase = BakasaPhase.scribble;
-        hints.clear();
-        votes.clear();
-        accused = null;
-        outcome = null;
+        scratchedCells.clear();
+        scratched = 0;
+        phase = BkPhase.closed;
       });
     } else if (t == 'bk_phase') {
-      setState(() => phase = BakasaPhase.values.firstWhere((p) => p.name == '${m['phase']}', orElse: () => phase));
-    } else if (t == 'bk_hint') {
-      setState(() => hints['${m['from']}'] = '${m['text']}');
-    } else if (t == 'bk_hints') {
-      final map = (m['hints'] as Map).map((k, v) => MapEntry('$k', '$v'));
-      setState(() => hints
-        ..clear()
-        ..addAll(map));
-    } else if (t == 'bk_reveal') {
+      setState(() => phase = BkPhase.values.firstWhere((p) => p.name == '${m['phase']}', orElse: () => phase));
+    } else if (t == 'bk_result') {
       setState(() {
-        phase = BakasaPhase.reveal;
-        accused = m['accused'] == null ? null : '${m['accused']}';
-        outcome = '${m['outcome']}';
-        myWord = m['word'] == null ? myWord : '${m['word']}';
+        phase = BkPhase.result;
+        myWord = '${m['word']}';
         myCategory = '${m['cat']}';
+        if (m['scores'] != null) {
+          scores
+            ..clear()
+            ..addAll((m['scores'] as Map).map((k, v) => MapEntry('$k', (v as num).toInt())));
+        }
+        round = BakasaRound(
+          category: '${m['cat']}',
+          word: '${m['word']}',
+          players: players,
+          outsiders: (m['outsiders'] as List).map((e) => '$e').toSet(),
+        );
       });
     }
   }
 
-  // ---------- host actions ----------
+  // ---------------- host flow ----------------
   void _startRound() {
-    final r = makeRound(players, rnd);
+    final r = makeRound(players, rnd, category: setupCat, outsiders: setupOutsiders);
     round = r;
     roundNo++;
-    // tell everyone the roster, then each player their own card privately
     _broadcast({'t': 'bk_players', 'players': players});
     for (final p in players) {
+      final card = {
+        't': 'bk_card',
+        'word': r.outsiders.contains(p) ? null : r.word,
+        'cat': r.category,
+        'round': roundNo,
+      };
       if (p == widget.name) {
         myWord = r.outsiders.contains(p) ? null : r.word;
         myCategory = r.category;
         amOutsider = r.outsiders.contains(p);
-        continue;
+      } else {
+        guestLinks[p]?.send(card);
       }
-      final l = guestLinks[p];
-      l?.send({
-        't': 'bk_role',
-        'word': r.outsiders.contains(p) ? null : r.word,
-        'cat': r.category,
-        'round': roundNo,
-      });
     }
     setState(() {
-      phase = BakasaPhase.scribble;
-      hints.clear();
+      scratchedCells.clear();
+      scratched = 0;
       votes.clear();
-      accused = null;
-      outcome = null;
+      phase = BkPhase.closed;
     });
-    _broadcast({'t': 'bk_phase', 'phase': 'scribble'});
+    _broadcast({'t': 'bk_phase', 'phase': 'closed'});
   }
 
-  void _toQuestions() {
-    setState(() => phase = BakasaPhase.questions);
-    _broadcast({'t': 'bk_phase', 'phase': 'questions'});
+  void _setPhase(BkPhase p) {
+    setState(() => phase = p);
+    _broadcast({'t': 'bk_phase', 'phase': p.name});
   }
 
-  void _toVoting() {
-    setState(() => phase = BakasaPhase.voting);
-    _broadcast({'t': 'bk_phase', 'phase': 'voting'});
-  }
-
-  void _reveal() {
+  void _finishRound() {
     final r = round;
     if (r == null) return;
-    final acc = tallyVotes(votes, players);
-    final crewWon = acc != null && r.outsiders.contains(acc);
-    final msg = acc == null
-        ? 'تعادل في الأصوات — البرّه كسبوا'
-        : crewWon
-            ? 'الفريق كسب: $acc كان برّه'
-            : 'البرّه كسبوا: $acc مش برّه';
-    setState(() {
-      phase = BakasaPhase.reveal;
-      accused = acc;
-      outcome = msg;
-    });
+    for (final entry in votes.entries) {
+      final correct = entry.value.where((p) => r.outsiders.contains(p)).length;
+      scores[entry.key] = (scores[entry.key] ?? 0) + voterPoints(outsiders: r.outsiders.length, correctPicks: correct);
+    }
+    setState(() => phase = BkPhase.result);
     _broadcast({
-      't': 'bk_reveal',
-      'accused': acc,
-      'outcome': msg,
+      't': 'bk_result',
       'word': r.word,
       'cat': r.category,
       'outsiders': r.outsiders.toList(),
+      'scores': scores,
     });
   }
 
-  void _sendHint() {
-    final text = hintCtl.text.trim();
-    if (text.isEmpty) return;
+  void _vote(Set<String> picks) {
     if (isHost) {
-      hints[widget.name] = text;
-      _broadcast({'t': 'bk_hints', 'hints': hints});
-      setState(() {});
+      setState(() => votes[widget.name] = picks);
     } else {
-      link!.send({'t': 'bk_hint', 'from': widget.name, 'text': text});
-      setState(() => hints[widget.name] = text);
-    }
-    hintCtl.clear();
-  }
-
-  void _vote(String target) {
-    if (isHost) {
-      votes[widget.name] = target;
-      setState(() {});
-    } else {
-      link!.send({'t': 'bk_vote', 'from': widget.name, 'target': target});
-      setState(() => votes[widget.name] = target);
+      link!.send({'t': 'bk_vote', 'from': widget.name, 'picks': picks.toList()});
+      setState(() => votes[widget.name] = picks);
     }
   }
 
+  // ---------------- UI ----------------
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: kBg,
-      appBar: AppBar(
-        backgroundColor: kBg,
-        title: Text(isHost ? 'بكاسة · الأوضة' : 'بكاسة',
-            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 14),
-            child: Center(
-                child: Text('${players.length} لاعبين', style: const TextStyle(color: kTx2, fontSize: 12))),
-          ),
-        ],
-      ),
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: switch (phase) {
-            BakasaPhase.lobby => _lobby(),
-            BakasaPhase.scribble => _scribble(),
-            BakasaPhase.questions => _questions(),
-            BakasaPhase.voting => _voting(),
-            BakasaPhase.reveal => _revealView(),
-          },
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+          child: Column(children: [
+            _header(),
+            const SizedBox(height: 10),
+            Expanded(child: _body()),
+          ]),
         ),
       ),
     );
   }
 
-  Widget _lobby() {
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Container(
-        padding: const EdgeInsets.all(16),
-        decoration: cardDeco(border: kCoral.withValues(alpha: .3)),
+  Widget _header() {
+    final title = switch (phase) {
+      BkPhase.lobby => 'الأوضة',
+      BkPhase.setup => 'إعداد الدور',
+      BkPhase.closed || BkPhase.scratch => 'دور ${widget.name}',
+      BkPhase.word => 'كلمتك',
+      BkPhase.outsider => 'أنت برّه',
+      BkPhase.questions => 'الأسئلة',
+      BkPhase.voting => 'التصويت',
+      BkPhase.result => 'النتيجة',
+    };
+    final sub = roundNo > 0 ? 'الجولة $roundNo · ${myCategory ?? setupCat}' : '${players.length} لاعبين · بلوتوث';
+    return Row(children: [
+      Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('اللوبي', style: TextStyle(color: kTx, fontSize: 17, fontWeight: FontWeight.w900)),
-          const SizedBox(height: 4),
-          Text(isHost ? 'خلّي أصحابك ينضموا للأوضة على البلوتوث' : 'مستني المضيف يبدأ الجولة',
-              style: const TextStyle(color: kTx2, fontSize: 12)),
-          const SizedBox(height: 12),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final p in players)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                decoration: BoxDecoration(color: const Color(0x14FFFFFF), borderRadius: BorderRadius.circular(999)),
-                child: Text(p, style: const TextStyle(color: kTx, fontSize: 13, fontWeight: FontWeight.w700)),
-              ),
-          ]),
+          Text(title, style: const TextStyle(color: kTx, fontSize: 20, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 2),
+          Text(sub, style: const TextStyle(color: kTx2, fontSize: 12)),
         ]),
       ),
-      const Spacer(),
-      if (isHost) bigButton('ابدأ الجولة', onTap: players.length >= 3 ? _startRound : null),
-      if (!isHost)
+      Container(
+        width: 40,
+        height: 40,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(color: const Color(0x14FFFFFF), borderRadius: BorderRadius.circular(12)),
+        child: const Icon(Icons.more_horiz, color: kTx2, size: 20),
+      ),
+    ]);
+  }
+
+  Widget _body() {
+    switch (phase) {
+      case BkPhase.lobby:
+        return _lobby();
+      case BkPhase.setup:
+        return _setup();
+      case BkPhase.closed:
+        return _closedCard();
+      case BkPhase.scratch:
+        return _scratchCard();
+      case BkPhase.word:
+        return _wordCard();
+      case BkPhase.outsider:
+        return _outsiderCard();
+      case BkPhase.questions:
+        return _questions();
+      case BkPhase.voting:
+        return _voting();
+      case BkPhase.result:
+        return _result();
+    }
+  }
+
+  Widget _lobby() {
+    return Column(children: [
+      Expanded(
+        child: ListView(children: [
+          for (final p in players)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: cardDeco(r: 16),
+                child: Row(children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: kSky.withValues(alpha: .18), borderRadius: BorderRadius.circular(11)),
+                    child: Text(p.characters.first,
+                        style: const TextStyle(color: kSky, fontWeight: FontWeight.w900, fontSize: 15)),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(p,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: kTx, fontSize: 15, fontWeight: FontWeight.w800)),
+                  ),
+                  if (p == players.first)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(color: kLime.withValues(alpha: .18), borderRadius: BorderRadius.circular(999)),
+                      child: const Text('المضيف', style: TextStyle(color: kLime, fontSize: 10.5, fontWeight: FontWeight.w800)),
+                    ),
+                  const SizedBox(width: 6),
+                  Icon(p == widget.name || guestLinks.containsKey(p) || p == players.first ? Icons.wifi_tethering : Icons.hourglass_empty,
+                      size: 15, color: kTx2),
+                ]),
+              ),
+            ),
+        ]),
+      ),
+      bigButton(
+        'يلا بينا',
+        onTap: isHost && players.length >= 3 ? () => _setPhase(BkPhase.setup) : null,
+      ),
+      if (players.length < 3)
         const Padding(
-          padding: EdgeInsets.all(8),
-          child: Text('لما المضيف يبدأ، هتوصلك كاربتك', textAlign: TextAlign.center, style: TextStyle(color: kTx2, fontSize: 12)),
+          padding: EdgeInsets.only(top: 6),
+          child: Text('محتاجين ٣ لاعبين على الأقل', style: TextStyle(color: kTx2, fontSize: 11.5)),
         ),
     ]);
   }
 
-  Widget _scribble() {
-    final mine = hints[widget.name];
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Container(
-        padding: const EdgeInsets.all(16),
-        decoration: cardDeco(border: kCoral.withValues(alpha: .35)),
-        child: Column(children: [
-          Text('الجولة $roundNo · ${myCategory ?? ''}', style: const TextStyle(color: kTx2, fontSize: 12)),
-          const SizedBox(height: 8),
-          Text(amOutsider ? 'أنت برّه 🤫' : (myWord ?? '…'),
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                  color: amOutsider ? kCoral : kLime, fontSize: amOutsider ? 20 : 26, fontWeight: FontWeight.w900)),
-          const SizedBox(height: 6),
-          Text(amOutsider ? 'متكشفش نفسك — خمّن الكلمة من كلام الناس' : 'اكتب خربشتك من غير ما تقول الكلمة',
-              textAlign: TextAlign.center, style: const TextStyle(color: kTx2, fontSize: 11.5)),
-        ]),
-      ),
-      const SizedBox(height: 12),
-      if (mine == null) ...[
-        TextField(
-          controller: hintCtl,
-          textAlign: TextAlign.right,
-          maxLength: 40,
-          style: const TextStyle(color: kTx),
-          decoration: InputDecoration(
-            counterText: '',
-            hintText: 'خربشتك…',
-            filled: true,
-            fillColor: kCard,
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: kLine)),
-          ),
-        ),
-        const SizedBox(height: 8),
-        bigButton('ابعت الخربشة', onTap: _sendHint),
-      ] else
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: cardDeco(),
-          child: Text('خربشتك: $mine', style: const TextStyle(color: kTx, fontSize: 13)),
-        ),
-      const SizedBox(height: 12),
+  Widget _setup() {
+    return Column(children: [
       Expanded(
         child: ListView(children: [
-          for (final e in hints.entries)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Row(children: [
-                SizedBox(width: 90, child: Text(e.key, style: const TextStyle(color: kTx2, fontSize: 12))),
-                Expanded(child: Text(e.value, style: const TextStyle(color: kTx, fontSize: 13))),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: cardDeco(r: 16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('الفئة', style: TextStyle(color: kTx2, fontSize: 12)),
+              const SizedBox(height: 8),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final c in kBakasaPacks.keys)
+                  GestureDetector(
+                    onTap: () => setState(() => setupCat = c),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: setupCat == c ? kLime.withValues(alpha: .2) : const Color(0x14FFFFFF),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: setupCat == c ? kLime : kLime.withValues(alpha: 0)),
+                      ),
+                      child: Text(c, style: TextStyle(color: setupCat == c ? kLime : kTx, fontSize: 12.5, fontWeight: FontWeight.w700)),
+                    ),
+                  ),
               ]),
-            ),
+            ]),
+          ),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: cardDeco(r: 16),
+            child: Row(children: [
+              const Expanded(child: Text('عدد البرّه', style: TextStyle(color: kTx, fontSize: 14, fontWeight: FontWeight.w800))),
+              IconButton(
+                onPressed: setupOutsiders > 1 ? () => setState(() => setupOutsiders--) : null,
+                icon: const Icon(Icons.remove_circle_outline),
+                color: kTx2,
+              ),
+              Text('$setupOutsiders', style: const TextStyle(color: kTx, fontSize: 17, fontWeight: FontWeight.w900)),
+              IconButton(
+                onPressed: setupOutsiders < max(1, players.length - 2) ? () => setState(() => setupOutsiders++) : null,
+                icon: const Icon(Icons.add_circle_outline),
+                color: kTx2,
+              ),
+            ]),
+          ),
+          const SizedBox(height: 10),
+          _switchRow('كلمة وهمية للبرّه', fakeWordForOutsiders, (v) => setState(() => fakeWordForOutsiders = v)),
+          const SizedBox(height: 8),
+          _switchRow('إظهار البرّه كفريق', showOutsidersAsTeam, (v) => setState(() => showOutsidersAsTeam = v)),
         ]),
       ),
-      if (isHost) bigButton('الأسئلة', onTap: _toQuestions),
+      bigButton('ابدأ التوزيع', onTap: _startRound),
+    ]);
+  }
+
+  Widget _switchRow(String label, bool value, ValueChanged<bool> onChanged) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        decoration: cardDeco(r: 16),
+        child: Row(children: [
+          Expanded(child: Text(label, style: const TextStyle(color: kTx, fontSize: 13.5, fontWeight: FontWeight.w700))),
+          Switch(value: value, onChanged: onChanged, activeThumbColor: kLime),
+        ]),
+      );
+
+  Widget _closedCard() {
+    return Column(children: [
+      const Text('خربش الصورة عشان تعرف أنت جوة ولا برّه',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: kTx, fontSize: 15, fontWeight: FontWeight.w800)),
+      const SizedBox(height: 12),
+      Expanded(
+        child: GestureDetector(
+          onTap: () => _setPhase(BkPhase.scratch),
+          child: Container(
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(colors: [Color(0xFF2A2145), Color(0xFF1B1530)]),
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: kLine),
+            ),
+            child: const Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Icon(Icons.touch_app_outlined, color: kLime, size: 44),
+              SizedBox(height: 12),
+              Text('خربش', style: TextStyle(color: kLime, fontSize: 34, fontWeight: FontWeight.w900)),
+              SizedBox(height: 8),
+              Text('حرّك صباعك على الكارت', style: TextStyle(color: kTx2, fontSize: 13)),
+            ]),
+          ),
+        ),
+      ),
+      const SizedBox(height: 10),
+      bigButton('التالي', onTap: () => _setPhase(BkPhase.scratch)),
+    ]);
+  }
+
+  Widget _scratchCard() {
+    final word = myWord;
+    return Column(children: [
+      const Text('كمّل خربشة… الكلمة بتظهر واحدة واحدة',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: kTx, fontSize: 15, fontWeight: FontWeight.w800)),
+      const SizedBox(height: 12),
+      Expanded(
+        child: LayoutBuilder(builder: (ctx, cons) {
+          final size = Size(cons.maxWidth, cons.maxHeight);
+          return GestureDetector(
+            onPanUpdate: (d) => _scratchAt(d.localPosition, size),
+            onTapDown: (d) => _scratchAt(d.localPosition, size),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(22),
+              child: Stack(children: [
+                Positioned.fill(
+                  child: Container(
+                    color: const Color(0xFFEDE7F6),
+                    alignment: Alignment.center,
+                    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      Text(amOutsider ? 'برّه' : (word ?? ''),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                              color: amOutsider ? kCoral : const Color(0xFF15101F),
+                              fontSize: 40,
+                              fontWeight: FontWeight.w900)),
+                      const SizedBox(height: 6),
+                      Text(amOutsider ? 'مفيش كلمة معاك' : 'متوريهوش لحد',
+                          style: const TextStyle(color: Color(0xFF6B5F80), fontSize: 12.5)),
+                    ]),
+                  ),
+                ),
+                Positioned.fill(
+                  child: CustomPaint(painter: _ScratchPainter(scratchedCells, size)),
+                ),
+              ]),
+            ),
+          );
+        }),
+      ),
+      const SizedBox(height: 10),
+      ClipRRect(
+        borderRadius: BorderRadius.circular(99),
+        child: LinearProgressIndicator(
+          value: scratched,
+          minHeight: 6,
+          backgroundColor: const Color(0x22FFFFFF),
+          valueColor: const AlwaysStoppedAnimation(kLime),
+        ),
+      ),
+      const SizedBox(height: 6),
+      Text('${(scratched * 100).round()}% انكشف — كمّل والكارت يفتح لوحده',
+          style: const TextStyle(color: kTx2, fontSize: 11.5)),
+      const SizedBox(height: 10),
+      bigButton(amOutsider ? 'شوف كارتي' : 'تمام، شفت', onTap: () => _setPhase(amOutsider ? BkPhase.outsider : BkPhase.word)),
+    ]);
+  }
+
+  void _scratchAt(Offset p, Size size) {
+    const cols = 10, rows = 14;
+    final c = (p.dx / size.width * cols).floor().clamp(0, cols - 1);
+    final r = (p.dy / size.height * rows).floor().clamp(0, rows - 1);
+    final changed = scratchedCells.add(r * cols + c);
+    if (changed) {
+      final pct = scratchedCells.length / (cols * rows);
+      setState(() => scratched = pct);
+      if (pct >= .6) {
+        _setPhase(amOutsider ? BkPhase.outsider : BkPhase.word);
+      }
+    }
+  }
+
+  Widget _wordCard() {
+    return Column(children: [
+      const Text('دي كلمتك السرية', style: TextStyle(color: kLime, fontSize: 15, fontWeight: FontWeight.w800)),
+      const SizedBox(height: 12),
+      Expanded(
+        child: Container(
+          width: double.infinity,
+          decoration: BoxDecoration(color: const Color(0xFFEDE7F6), borderRadius: BorderRadius.circular(22)),
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Text('الفئة: ${myCategory ?? ''}', style: const TextStyle(color: Color(0xFF6B5F80), fontSize: 13)),
+            const SizedBox(height: 10),
+            Text(myWord ?? '', textAlign: TextAlign.center,
+                style: const TextStyle(color: Color(0xFF15101F), fontSize: 44, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 8),
+            const Text('أنت جوة · متوريهوش لحد', style: TextStyle(color: Color(0xFF6B5F80), fontSize: 12.5)),
+          ]),
+        ),
+      ),
+      const SizedBox(height: 10),
+      const Text('الكارت بيختفي أول ما تدوس «تمام»', style: TextStyle(color: kTx2, fontSize: 11.5)),
+      const SizedBox(height: 10),
+      bigButton('تمام، شفت', onTap: () {
+        setState(() => myWord = null);
+        if (isHost) {
+          _setPhase(BkPhase.questions);
+        } else {
+          _setPhase(BkPhase.questions);
+        }
+      }),
+    ]);
+  }
+
+  Widget _outsiderCard() {
+    return Column(children: [
+      const Text('أنت برّه اللعبة', style: TextStyle(color: kCoral, fontSize: 15, fontWeight: FontWeight.w800)),
+      const SizedBox(height: 12),
+      Expanded(
+        child: Container(
+          width: double.infinity,
+          decoration: BoxDecoration(color: const Color(0xFFEDE7F6), borderRadius: BorderRadius.circular(22)),
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            const Text('مفيش كلمة معاك', style: const TextStyle(color: Color(0xFF6B5F80), fontSize: 13)),
+            const SizedBox(height: 10),
+            const Text('برّه', style: TextStyle(color: kCoral, fontSize: 52, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 8),
+            const Text('اسأل وخّلي شكلك طبيعي', style: TextStyle(color: Color(0xFF6B5F80), fontSize: 12.5)),
+          ]),
+        ),
+      ),
+      const SizedBox(height: 10),
+      const Text('لو مسكوك، هيفضل لك تخمين الكلمة', style: TextStyle(color: kTx2, fontSize: 11.5)),
+      const SizedBox(height: 10),
+      bigButton('تمام، شفت', onTap: () => _setPhase(BkPhase.questions)),
     ]);
   }
 
   Widget _questions() {
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Container(
-        padding: const EdgeInsets.all(16),
-        decoration: cardDeco(border: kSky.withValues(alpha: .35)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('الأسئلة', style: TextStyle(color: kTx, fontSize: 17, fontWeight: FontWeight.w900)),
-          const SizedBox(height: 6),
-          const Text('كل واحد يسأل اللي بعده سؤال واحد، والكل يجاوب.',
-              style: TextStyle(color: kTx2, fontSize: 12)),
-          const SizedBox(height: 12),
-          for (var i = 0; i < players.length; i++)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 3),
-              child: Row(children: [
-                Expanded(child: Text('${players[i]} → ${players[(i + 1) % players.length]}',
-                    style: const TextStyle(color: kTx, fontSize: 13, fontWeight: FontWeight.w700))),
-              ]),
-            ),
+    return Column(children: [
+      Expanded(
+        child: ListView(children: [
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: cardDeco(r: 16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('كل واحد يسأل اللي بعده', style: TextStyle(color: kTx, fontSize: 15, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 10),
+              for (var i = 0; i < players.length; i++)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 5),
+                  child: Row(children: [
+                    Container(
+                      width: 26,
+                      height: 26,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(color: kSky.withValues(alpha: .16), borderRadius: BorderRadius.circular(9)),
+                      child: Text('${i + 1}', style: const TextStyle(color: kSky, fontSize: 11, fontWeight: FontWeight.w900)),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text('${players[i]} يسأل ${players[(i + 1) % players.length]}',
+                          style: const TextStyle(color: kTx, fontSize: 13.5, fontWeight: FontWeight.w700)),
+                    ),
+                  ]),
+                ),
+            ]),
+          ),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: cardDeco(r: 16),
+            child: const Text('بعد الأسئلة: نقاش حر، وبعدها تصويت على مين برّه.',
+                style: TextStyle(color: kTx2, fontSize: 12.5)),
+          ),
         ]),
       ),
-      const Spacer(),
-      if (isHost) bigButton('للتصويت', onTap: _toVoting),
+      bigButton('للتصويت', onTap: isHost ? () => _setPhase(BkPhase.voting) : null),
+      if (!isHost)
+        const Padding(
+          padding: EdgeInsets.only(top: 6),
+          child: Text('المضيف هو اللي يفتح التصويت', style: TextStyle(color: kTx2, fontSize: 11.5)),
+        ),
     ]);
   }
 
   Widget _voting() {
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      const Text('مين برّه؟', style: TextStyle(color: kTx, fontSize: 20, fontWeight: FontWeight.w900)),
-      const SizedBox(height: 10),
+    final picks = votes[widget.name] ?? <String>{};
+    final limit = round?.outsiders.length ?? 1;
+    return Column(children: [
+      Text('مين برّه؟ (اختار $limit)', style: const TextStyle(color: kTx, fontSize: 16, fontWeight: FontWeight.w900)),
+      const SizedBox(height: 8),
       Expanded(
         child: ListView(children: [
           for (final p in players)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: GestureDetector(
-                onTap: p == widget.name ? null : () => _vote(p),
+                onTap: p == widget.name
+                    ? null
+                    : () {
+                        final next = Set<String>.from(picks);
+                        if (next.contains(p)) {
+                          next.remove(p);
+                        } else {
+                          if (next.length >= limit) next.remove(next.first);
+                          next.add(p);
+                        }
+                        _vote(next);
+                      },
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                  decoration: cardDeco(border: votes[widget.name] == p ? kCoral : kLine),
+                  decoration: cardDeco(border: picks.contains(p) ? kCoral : kLine),
                   child: Row(children: [
                     Expanded(child: Text(p, style: const TextStyle(color: kTx, fontSize: 15, fontWeight: FontWeight.w800))),
-                    if (votes[widget.name] == p) const Icon(Icons.check_circle, color: kCoral, size: 18),
+                    if (picks.contains(p)) const Icon(Icons.check_circle, color: kCoral, size: 18),
                   ]),
                 ),
               ),
             ),
         ]),
       ),
-      if (isHost)
-        Column(children: [
-          Text('${votes.length} من ${players.length} صوّتوا', style: const TextStyle(color: kTx2, fontSize: 12)),
-          const SizedBox(height: 6),
-          bigButton('اكشف النتيجة', onTap: votes.length >= 2 ? _reveal : null),
-        ]),
+      Text('${votes.length} من ${players.length} صوّتوا (الأصوات مستخبية)',
+          style: const TextStyle(color: kTx2, fontSize: 11.5)),
+      const SizedBox(height: 8),
+      bigButton('اكشف النتيجة', onTap: isHost && votes.isNotEmpty ? _finishRound : null),
     ]);
   }
 
-  Widget _revealView() {
+  Widget _result() {
     final r = round;
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    final sorted = players.toList()..sort((a, b) => (scores[b] ?? 0).compareTo(scores[a] ?? 0));
+    return Column(children: [
       Container(
-        padding: const EdgeInsets.all(18),
-        decoration: cardDeco(border: kLime.withValues(alpha: .4)),
+        padding: const EdgeInsets.all(16),
+        decoration: cardDeco(border: kCoral.withValues(alpha: .4), r: 18),
         child: Column(children: [
-          Text(outcome ?? '', textAlign: TextAlign.center,
-              style: const TextStyle(color: kTx, fontSize: 17, fontWeight: FontWeight.w900)),
-          const SizedBox(height: 10),
-          if (r != null) ...[
-            Text('الكلمة: ${r.word}', style: const TextStyle(color: kLime, fontSize: 20, fontWeight: FontWeight.w900)),
-            const SizedBox(height: 4),
-            Text('الفئة: ${r.category}', style: const TextStyle(color: kTx2, fontSize: 12)),
-            const SizedBox(height: 8),
-            Text('البرّه: ${r.outsiders.join(' · ')}', style: const TextStyle(color: kCoral, fontSize: 13)),
-          ],
+          const Text('اللي برّه هو', style: TextStyle(color: kTx2, fontSize: 12)),
+          const SizedBox(height: 6),
+          Text(r?.outsiders.join(' · ') ?? '', style: const TextStyle(color: kCoral, fontSize: 22, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 8),
+          Text('الكلمة كانت ${r?.word ?? ''}', style: const TextStyle(color: kTx, fontSize: 13)),
         ]),
       ),
-      const SizedBox(height: 12),
+      const SizedBox(height: 10),
       Expanded(
         child: ListView(children: [
-          for (final e in hints.entries)
+          for (final p in sorted)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Row(children: [
-                SizedBox(width: 90, child: Text(e.key, style: const TextStyle(color: kTx2, fontSize: 12))),
-                Expanded(child: Text(e.value, style: const TextStyle(color: kTx, fontSize: 13))),
-              ]),
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: cardDeco(r: 16),
+                child: Row(children: [
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(p, style: const TextStyle(color: kTx, fontSize: 15, fontWeight: FontWeight.w800)),
+                      if (r != null && r.outsiders.contains(p))
+                        const Text('اللي برّه', style: TextStyle(color: kCoral, fontSize: 11)),
+                    ]),
+                  ),
+                  Text('${scores[p] ?? 0}', style: const TextStyle(color: kLime, fontSize: 17, fontWeight: FontWeight.w900)),
+                ]),
+              ),
             ),
         ]),
       ),
-      if (isHost) bigButton('جولة جديدة', onTap: _startRound),
+      bigButton('دور جديد', onTap: isHost ? _startRound : null),
+      const SizedBox(height: 6),
+      bigButton('فورة جديدة · غيّر اللعبة', primary: false, onTap: () => Navigator.pop(context)),
     ]);
   }
+}
+
+class _ScratchPainter extends CustomPainter {
+  final Set<int> revealed;
+  final Size boardSize;
+  _ScratchPainter(this.revealed, this.boardSize);
+  @override
+  void paint(Canvas canvas, Size size) {
+    const cols = 10, rows = 14;
+    final w = size.width / cols, h = size.height / rows;
+    final paint = Paint()..color = const Color(0xFF241C3A);
+    for (var r = 0; r < rows; r++) {
+      for (var c = 0; c < cols; c++) {
+        if (revealed.contains(r * cols + c)) continue;
+        canvas.drawRect(Rect.fromLTWH(c * w, r * h, w + 0.5, h + 0.5), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ScratchPainter old) => old.revealed.length != revealed.length;
 }

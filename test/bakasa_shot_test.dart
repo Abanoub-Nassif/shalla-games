@@ -1,45 +1,38 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'font_helper.dart';
 import 'package:shalla_games/bakasa_game.dart';
 import 'package:shalla_games/bt.dart';
 
-void main() {
-  testWidgets('bakasa scribble', (tester) async {
-    tester.view.physicalSize = const Size(720, 1600);
-    tester.view.devicePixelRatio = 2;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(MaterialApp(
+Widget page({required BkPhase phase, String? word, bool outsider = false, Map<String, int>? scores}) =>
+    MaterialApp(
+      theme: ThemeData(fontFamily: 'Tajawal', brightness: Brightness.dark),
       home: BakasaGamePage(
         bt: BtService(),
         name: 'بيبو',
-        demoPlayers: ['بيبو', 'مينا', 'كريم', 'مريم', 'أندرو'],
-        demoPhase: BakasaPhase.scribble,
-        demoWord: 'كشري',
-        demoCategory: 'أكل',
-        demoHints: {'مينا': 'بيتغدى بيه', 'كريم': 'رخيص'},
+        demoPlayers: const ['بيبو', 'محمود', 'حسن', 'سلمى', 'نور'],
+        demoPhase: phase,
+        demoWord: word,
+        demoCategory: 'أكلات مصرية',
+        demoOutsider: outsider,
+        demoScores: scores,
       ),
-    ));
-    await tester.pump(const Duration(milliseconds: 200));
-    await expectLater(find.byType(BakasaGamePage), matchesGoldenFile('goldens/bakasa_scribble.png'));
-  });
+    );
 
-  testWidgets('bakasa reveal', (tester) async {
-    tester.view.physicalSize = const Size(720, 1600);
-    tester.view.devicePixelRatio = 2;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(MaterialApp(
-      home: BakasaGamePage(
-        bt: BtService(),
-        name: 'بيبو',
-        demoPlayers: ['بيبو', 'مينا', 'كريم', 'مريم'],
-        demoPhase: BakasaPhase.reveal,
-        demoWord: 'كشري',
-        demoCategory: 'أكل',
-        demoOutcome: 'الفريق كسب: مريم كان برّه',
-        demoHints: {'مينا': 'بيتغدى بيه', 'كريم': 'رخيص'},
-      ),
-    ));
-    await tester.pump(const Duration(milliseconds: 200));
-    await expectLater(find.byType(BakasaGamePage), matchesGoldenFile('goldens/bakasa_reveal.png'));
-  });
+Future<void> shot(WidgetTester tester, Widget w, String name) async {
+  tester.view.physicalSize = const Size(720, 1600);
+  tester.view.devicePixelRatio = 2;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(w);
+  await tester.pump(const Duration(milliseconds: 200));
+  await expectLater(find.byType(BakasaGamePage), matchesGoldenFile('goldens/$name.png'));
+}
+
+void main() {
+  testWidgets('lobby', (t) => shot(t, page(phase: BkPhase.lobby), 'bk_lobby'));
+  testWidgets('scratch', (t) => shot(t, page(phase: BkPhase.scratch, word: 'كشري'), 'bk_scratch'));
+  testWidgets('word', (t) => shot(t, page(phase: BkPhase.word, word: 'كشري'), 'bk_word'));
+  testWidgets('outsider', (t) => shot(t, page(phase: BkPhase.outsider, outsider: true), 'bk_outsider'));
+  testWidgets('result', (t) => shot(t, page(phase: BkPhase.result, word: 'كشري',
+      scores: const {'بيبو': 100, 'محمود': 0, 'حسن': 100, 'سلمى': 100, 'نور': 100}), 'bk_result'));
 }

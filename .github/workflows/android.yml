@@ -42,8 +42,8 @@ jobs:
       - name: Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.0
-          name: v1.2.0 — بكاسة بلوتوث كاملة
+          tag_name: v1.2.1
+          name: v1.2.1 — بكاسة حسب المواصفات + خط عربي
           body: |
             Stockfish 16 engine bundled (offline), designed chess piece set, square board layout, avatar screen scroll fix, engine test button.
           files: build/app/outputs/flutter-apk/app-release.apk

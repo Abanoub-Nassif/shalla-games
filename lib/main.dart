@@ -26,7 +26,7 @@ class ShallaApp extends StatelessWidget {
           brightness: Brightness.dark,
           scaffoldBackgroundColor: kBg,
           colorScheme: const ColorScheme.dark(primary: kLime, secondary: kSky, surface: kCard),
-          fontFamily: 'sans',
+          fontFamily: 'Tajawal',
         ),
         home: const AvatarScreen(),
       );

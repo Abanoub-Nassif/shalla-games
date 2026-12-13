@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'font_helper.dart';
 import 'package:shalla_games/analysis_page.dart';
 import 'package:shalla_games/chess.dart';
 
 void main() {
   testWidgets('analysis page shot 720x1600', (tester) async {
+    await loadArabicFont();
     tester.view.physicalSize = const Size(720, 1600);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
