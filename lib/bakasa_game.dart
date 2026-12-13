@@ -365,7 +365,7 @@ class _BakasaGamePageState extends State<BakasaGamePage> {
   Widget _lobby() {
     return Column(children: [
       Expanded(
-        child: ListView(children: [
+        child: Column(children: [
           for (final p in players)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
@@ -400,8 +400,41 @@ class _BakasaGamePageState extends State<BakasaGamePage> {
                 ]),
               ),
             ),
+          const SizedBox(height: 4),
+          Expanded(
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: cardDeco(r: 18),
+              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Icon(isHost ? Icons.wifi_tethering : Icons.hourglass_top_rounded, color: kLime, size: 34),
+                const SizedBox(height: 10),
+                Text(isHost ? 'خلّي أصحابك يفتحوا بلوتوث وينضموا للأوضة' : 'مستني المضيف يبدأ الجولة',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: kTx, fontSize: 13.5, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 6),
+                Text(isHost ? 'الأوضة ظاهرة باسم «شلة · ${widget.name}»' : 'لما يبدأ، هتوصلك كاربتك على طول',
+                    textAlign: TextAlign.center, style: const TextStyle(color: kTx2, fontSize: 11.5)),
+              ]),
+            ),
+          ),
         ]),
       ),
+      const SizedBox(height: 8),
+      Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(12),
+        decoration: cardDeco(r: 14),
+        child: Row(children: [
+          const Icon(Icons.groups_2_outlined, size: 16, color: kTx2),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text('${players.length} لاعبين · ${isHost ? 'أنت المضيف' : 'مستني المضيف'}',
+                style: const TextStyle(color: kTx2, fontSize: 12.5)),
+          ),
+        ]),
+      ),
+      const SizedBox(height: 8),
       bigButton(
         'يلا بينا',
         onTap: isHost && players.length >= 3 ? () => _setPhase(BkPhase.setup) : null,
@@ -767,6 +800,18 @@ class _BakasaGamePageState extends State<BakasaGamePage> {
             ),
         ]),
       ),
+      Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(12),
+        decoration: cardDeco(r: 14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('الفئة: ${r?.category ?? ''}', style: const TextStyle(color: kTx2, fontSize: 12)),
+          const SizedBox(height: 4),
+          Text('${votes.length} من ${players.length} صوّتوا · ${r?.outsiders.length ?? 0} برّه',
+              style: const TextStyle(color: kTx2, fontSize: 12)),
+        ]),
+      ),
+      const SizedBox(height: 8),
       bigButton('دور جديد', onTap: isHost ? _startRound : null),
       const SizedBox(height: 6),
       bigButton('فورة جديدة · غيّر اللعبة', primary: false, onTap: () => Navigator.pop(context)),
@@ -782,15 +827,70 @@ class _ScratchPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     const cols = 10, rows = 14;
     final w = size.width / cols, h = size.height / rows;
-    final paint = Paint()..color = const Color(0xFF241C3A);
+
+    // base coat
+    final base = Paint()..color = const Color(0xFF221A38);
+    canvas.drawRect(Offset.zero & size, base);
+
+    // diagonal hatch, drawn only on cells still covered
+    final hatch = Paint()
+      ..color = const Color(0x14FFFFFF)
+      ..strokeWidth = 1.4;
+    canvas.save();
+    final covered = Path();
     for (var r = 0; r < rows; r++) {
       for (var c = 0; c < cols; c++) {
         if (revealed.contains(r * cols + c)) continue;
-        canvas.drawRect(Rect.fromLTWH(c * w, r * h, w + 0.5, h + 0.5), paint);
+        covered.addRect(Rect.fromLTWH(c * w, r * h, w + 0.5, h + 0.5));
       }
     }
+    canvas.clipPath(covered);
+    for (var x = -size.height; x < size.width; x += 14) {
+      canvas.drawLine(Offset(x, 0), Offset(x + size.height, size.height), hatch);
+    }
+    canvas.restore();
+
+    // neon corner brackets
+    final neon = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round
+      ..color = const Color(0xFF7BD0FF);
+    const inset = 16.0, arm = 34.0;
+    canvas.drawPath(Path()
+      ..moveTo(inset, inset + arm)
+      ..lineTo(inset, inset)
+      ..lineTo(inset + arm, inset), neon);
+    canvas.drawPath(Path()
+      ..moveTo(size.width - inset - arm, size.height - inset)
+      ..lineTo(size.width - inset, size.height - inset)
+      ..lineTo(size.width - inset, size.height - inset - arm),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3
+          ..strokeCap = StrokeCap.round
+          ..color = const Color(0xFFFF8A8A));
+
+    // label
+    final tp = TextPainter(
+      text: const TextSpan(
+        text: 'خربش',
+        style: TextStyle(color: Color(0xFFB8F04A), fontSize: 34, fontWeight: FontWeight.w900, fontFamily: 'Tajawal'),
+      ),
+      textDirection: TextDirection.rtl,
+    )..layout();
+    tp.paint(canvas, Offset((size.width - tp.width) / 2, (size.height - tp.height) / 2));
+
+    final hint = TextPainter(
+      text: const TextSpan(
+        text: 'حرّك صباعك على الكارت',
+        style: TextStyle(color: Color(0xFFA79BC4), fontSize: 13, fontFamily: 'Tajawal'),
+      ),
+      textDirection: TextDirection.rtl,
+    )..layout();
+    hint.paint(canvas, Offset((size.width - hint.width) / 2, (size.height + tp.height) / 2 + 8));
   }
 
   @override
-  bool shouldRepaint(covariant _ScratchPainter old) => old.revealed.length != revealed.length;
+  bool shouldRepaint(covariant _ScratchPainter old) => old.revealed.length != revealed.length || old.boardSize != boardSize;
 }

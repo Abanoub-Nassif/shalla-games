@@ -20,6 +20,7 @@ Widget page({required BkPhase phase, String? word, bool outsider = false, Map<St
     );
 
 Future<void> shot(WidgetTester tester, Widget w, String name) async {
+  await loadArabicFont();
   tester.view.physicalSize = const Size(720, 1600);
   tester.view.devicePixelRatio = 2;
   addTearDown(tester.view.reset);
