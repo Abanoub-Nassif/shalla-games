@@ -1,8 +1,16 @@
 package com.shalla.shalla_games
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.bluetooth.BluetoothAdapter
 import android.content.Context
+import android.content.Intent
 import android.location.LocationManager
+import android.net.Uri
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.content.FileProvider
+import java.io.File
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -34,6 +42,57 @@ class MainActivity : FlutterActivity() {
                         result.success(on)
                     }
                     "nativeLibDir" -> result.success(applicationInfo.nativeLibraryDir)
+                    "canInstall" -> {
+                        val ok = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+                            packageManager.canRequestPackageInstalls() else true
+                        result.success(ok)
+                    }
+                    "installSettings" -> {
+                        try {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                    Uri.parse("package:$packageName")))
+                            }
+                            result.success(true)
+                        } catch (e: Throwable) { result.error("settings", e.message, null) }
+                    }
+                    "installApk" -> {
+                        try {
+                            val path = call.argument<String>("path") ?: ""
+                            val f = File(path)
+                            if (!f.exists()) {
+                                result.error("install", "file missing", null)
+                            } else {
+                                val uri = FileProvider.getUriForFile(this, "$packageName.files", f)
+                                val i = Intent(Intent.ACTION_VIEW).apply {
+                                    setDataAndType(uri, "application/vnd.android.package-archive")
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                startActivity(i)
+                                result.success(true)
+                            }
+                        } catch (e: Throwable) { result.error("install", e.message, null) }
+                    }
+                    "notify" -> {
+                        try {
+                            val title = call.argument<String>("title") ?: "الشلة جيمز"
+                            val body = call.argument<String>("body") ?: ""
+                            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                            val id = "shalla_updates"
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                nm.createNotificationChannel(NotificationChannel(id, "تحديثات", NotificationManager.IMPORTANCE_DEFAULT))
+                            }
+                            val n = NotificationCompat.Builder(this, id)
+                                .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                                .setContentTitle(title)
+                                .setContentText(body)
+                                .setAutoCancel(true)
+                                .build()
+                            nm.notify(1001, n)
+                            result.success(true)
+                        } catch (e: Throwable) { result.error("notify", e.message, null) }
+                    }
                     else -> result.notImplemented()
                 }
             }

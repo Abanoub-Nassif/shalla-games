@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
+import 'net_download.dart';
+
 /// Result of one Stockfish search, in centipawns from the side to move.
 class EngineEval {
   final int? cp;
@@ -52,6 +54,11 @@ class StockfishEngine {
     final e = StockfishEngine._(p);
     e._send('uci');
     await e._awaitReady();
+    // The evaluation network is downloaded once and kept outside the APK.
+    final net = await netFile();
+    if (await net.exists()) {
+      e._send('setoption name EvalFile value ${net.path}');
+    }
     e._send('setoption name Threads value 1');
     e._send('setoption name Hash value 16');
     e._send('setoption name UCI_LimitStrength value false');
