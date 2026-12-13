@@ -74,6 +74,20 @@ class MainActivity : FlutterActivity() {
                             }
                         } catch (e: Throwable) { result.error("install", e.message, null) }
                     }
+                    "copyAsset" -> {
+                        try {
+                            val src = call.argument<String>("asset") ?: ""
+                            val dst = call.argument<String>("path") ?: ""
+                            val out = File(dst)
+                            out.parentFile?.mkdirs()
+                            assets.open(src).use { input ->
+                                out.outputStream().use { output ->
+                                    input.copyTo(output, 1 shl 20)
+                                }
+                            }
+                            result.success(out.length())
+                        } catch (e: Throwable) { result.error("copyAsset", e.message, null) }
+                    }
                     "notify" -> {
                         try {
                             val title = call.argument<String>("title") ?: "الشلة جيمز"

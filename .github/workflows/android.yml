@@ -35,6 +35,13 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/android/app/src/main/jniLibs/armeabi-v7a"
           cp stockfish "$GITHUB_WORKSPACE/android/app/src/main/jniLibs/armeabi-v7a/libstockfish.so"
           ls -l "$GITHUB_WORKSPACE/android/app/src/main/jniLibs/armeabi-v7a/"
+      - name: Bundle the network for the full install (first release only)
+        if: ${{ vars.SHIP_NET != 'false' }}
+        run: |
+          set -e
+          mkdir -p assets/engine
+          curl -sL -o "assets/engine/$NET" "https://tests.stockfishchess.org/api/nn/$NET"
+          ls -l assets/engine/
       - name: Publish the evaluation network once (separate asset, not in the APK)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

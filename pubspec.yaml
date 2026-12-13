@@ -69,6 +69,7 @@ flutter:
           weight: 700
 
   assets:
+    - assets/engine/
     - assets/avatars/
     - assets/pieces/
     - assets/icons/

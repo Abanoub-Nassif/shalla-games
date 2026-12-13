@@ -105,9 +105,9 @@ class _HomePageState extends State<HomePage> {
   /// The evaluation network is a one-time download, so ask once at the start
   /// instead of silently failing the first time someone analyses a game.
   Future<void> _maybeAskForNet() async {
+    if (await ensureNet()) return;
     final p = await SharedPreferences.getInstance();
     if (p.getBool('netAsked') == true) return;
-    if (await netReady()) return;
     await p.setBool('netAsked', true);
     if (!mounted) return;
     await Navigator.push(context, MaterialPageRoute(builder: (_) => const NetDownloadPage()));
@@ -618,7 +618,7 @@ class _ChessPageState extends State<ChessPage> {
   int get mySide => widget.local ? (game.white ? 1 : -1) : (link?.host ?? true ? 1 : -1);
 
   Future<void> analyse() async {
-    if (!await netReady()) {
+    if (!await ensureNet()) {
       if (!mounted) return;
       await Navigator.push(context, MaterialPageRoute(builder: (_) => const NetDownloadPage()));
       if (!await netReady()) return;

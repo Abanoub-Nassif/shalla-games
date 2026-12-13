@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 /// The Stockfish evaluation network is not shipped inside the APK (it is
@@ -27,6 +28,23 @@ Future<bool> netReady() async {
     if (!await f.exists()) return false;
     final len = await f.length();
     return len > 1000000; // a real network, not a failed partial file
+  } catch (_) {
+    return false;
+  }
+}
+
+/// The full install ships the network inside the APK; copy it into the app's
+/// own folder once (streamed natively, so a 132 MB file never sits in memory).
+Future<bool> ensureNet() async {
+  if (await netReady()) return true;
+  try {
+    final target = await netFile();
+    final n = await const MethodChannel('shalla/bt').invokeMethod<int>('copyAsset', {
+      'asset': 'assets/engine/$kNetFileName',
+      'path': target.path,
+    });
+    if (n == null || n <= 1000000) return false;
+    return await netReady();
   } catch (_) {
     return false;
   }
