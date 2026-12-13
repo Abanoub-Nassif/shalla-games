@@ -1,0 +1,53 @@
+name: join-apk
+
+# يشتغل يدويًا من تبويب Actions: بينزّل أجزاء الـAPK من نفس الـrelease، يلزقهم،
+# يتأكد من الـsha256، وبعدين يرفع الملف الكامل كـasset جديد على نفس الـrelease.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (مثال: v1.0)"
+        required: true
+        default: "v1.0"
+      expected_sha256:
+        description: "sha256 للملف الكامل بعد اللزق"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  join:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the four parts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          TAG="${{ github.event.inputs.tag }}"
+          mkdir -p parts && cd parts
+          for i in 0 1 2 3; do
+            gh release download "$TAG" --repo "${{ github.repository }}" --pattern "ShallaGames-1.0.apk.part-$i" --clobber
+          done
+          ls -l
+
+      - name: Join and verify
+        run: |
+          set -e
+          cd parts
+          cat ShallaGames-1.0.apk.part-0 ShallaGames-1.0.apk.part-1 ShallaGames-1.0.apk.part-2 ShallaGames-1.0.apk.part-3 > ../ShallaGames-1.0.apk
+          cd ..
+          ls -l ShallaGames-1.0.apk
+          ACTUAL=$(sha256sum ShallaGames-1.0.apk | cut -d' ' -f1)
+          echo "sha256: $ACTUAL"
+          if [ "$ACTUAL" != "${{ github.event.inputs.expected_sha256 }}" ]; then
+            echo "sha256 mismatch — refusing to upload"; exit 1
+          fi
+
+      - name: Upload the joined APK to the same release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "${{ github.event.inputs.tag }}" ShallaGames-1.0.apk \
+            --repo "${{ github.repository }}" --clobber
