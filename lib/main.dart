@@ -8,6 +8,8 @@ import 'engine.dart';
 import 'analysis_page.dart';
 import 'bakasa_game.dart';
 import 'chess_style.dart';
+import 'net_download.dart';
+import 'net_page.dart';
 
 const kBg = Color(0xFF141021), kBg2 = Color(0xFF1B1530), kCard = Color(0xFF221A38);
 const kCard2 = Color(0xFF2A2145), kLine = Color(0x14FFFFFF);
@@ -97,6 +99,18 @@ class _HomePageState extends State<HomePage> {
         lastMatch = p.getString('lastMatch');
       });
     });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeAskForNet());
+  }
+
+  /// The evaluation network is a one-time download, so ask once at the start
+  /// instead of silently failing the first time someone analyses a game.
+  Future<void> _maybeAskForNet() async {
+    final p = await SharedPreferences.getInstance();
+    if (p.getBool('netAsked') == true) return;
+    if (await netReady()) return;
+    await p.setBool('netAsked', true);
+    if (!mounted) return;
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => const NetDownloadPage()));
   }
 
   Future<void> askName() async {
@@ -604,6 +618,11 @@ class _ChessPageState extends State<ChessPage> {
   int get mySide => widget.local ? (game.white ? 1 : -1) : (link?.host ?? true ? 1 : -1);
 
   Future<void> analyse() async {
+    if (!await netReady()) {
+      if (!mounted) return;
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => const NetDownloadPage()));
+      if (!await netReady()) return;
+    }
     setState(() => analyzing = true);
     final moves = List<Move>.from(played);
     final sans = <String>[];

@@ -22,10 +22,14 @@ Future<Directory> engineDir() async {
 Future<File> netFile() async => File('${(await engineDir()).path}/$kNetFileName');
 
 Future<bool> netReady() async {
-  final f = await netFile();
-  if (!await f.exists()) return false;
-  final len = await f.length();
-  return len > 1000000; // a real network, not a failed partial file
+  try {
+    final f = await netFile();
+    if (!await f.exists()) return false;
+    final len = await f.length();
+    return len > 1000000; // a real network, not a failed partial file
+  } catch (_) {
+    return false;
+  }
 }
 
 class DownloadState {
