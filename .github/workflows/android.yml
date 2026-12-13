@@ -25,9 +25,10 @@ jobs:
           mkdir -p /tmp/a7 /tmp/a8
           tar xf /tmp/a7.tar -C /tmp/a7
           tar xf /tmp/a8.tar -C /tmp/a8
-          mkdir -p assets/engine/armeabi-v7a assets/engine/arm64-v8a
-          cp /tmp/a7/stockfish/stockfish-android-armv7-neon assets/engine/armeabi-v7a/libstockfish.so
-          cp /tmp/a8/stockfish/stockfish-android-armv8 assets/engine/arm64-v8a/libstockfish.so
+          mkdir -p android/app/src/main/jniLibs/armeabi-v7a android/app/src/main/jniLibs/arm64-v8a
+          cp /tmp/a7/stockfish/stockfish-android-armv7-neon android/app/src/main/jniLibs/armeabi-v7a/libstockfish.so
+          cp /tmp/a8/stockfish/stockfish-android-armv8 android/app/src/main/jniLibs/arm64-v8a/libstockfish.so
+          ls -l android/app/src/main/jniLibs/*/
       - name: Keystore
         run: echo "${{ secrets.SHALLA_KS_B64 }}" | base64 -d > "$RUNNER_TEMP/shalla.jks"
       - name: Build
@@ -41,8 +42,8 @@ jobs:
       - name: Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.1.2
-          name: v1.1.2 — analysis page + local board fixes
+          tag_name: v1.1.3
+          name: v1.1.3 — analysis page + engine as native lib
           body: |
             Stockfish 16 engine bundled (offline), designed chess piece set, square board layout, avatar screen scroll fix, engine test button.
           files: build/app/outputs/flutter-apk/app-release.apk
