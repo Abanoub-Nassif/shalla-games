@@ -19,3 +19,23 @@ Future<void> loadMaterialIcons() async {
     ..addFont(Future.value(ByteData.view(bytes.buffer)));
   await loader.load();
 }
+
+/// Loads the Material icon font so screenshots show real icons instead of
+/// empty boxes. The font ships in the APK, but the test renderer needs it
+/// loaded by hand.
+Future<void> loadIconFont() async {
+  try {
+    final root = Platform.environment['FLUTTER_ROOT'] ?? '${Platform.environment['HOME']}/flutter';
+    final f = File('$root/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
+    if (!f.existsSync()) return;
+    final bytes = await f.readAsBytes();
+    final loader = FontLoader('MaterialIcons')
+      ..addFont(Future<ByteData>.value(ByteData.view(bytes.buffer)));
+    await loader.load();
+  } catch (_) {}
+}
+
+Future<void> loadAllFonts() async {
+  await loadArabicFont();
+  await loadIconFont();
+}

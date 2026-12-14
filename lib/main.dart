@@ -214,23 +214,120 @@ class _HomePageState extends State<HomePage> {
               await Navigator.push(context, MaterialPageRoute(builder: (_) => ChessModesPage(bt: bt, name: name)));
               setState(() {});
             }),
-            const Spacer(),
-            if (lastMatch != null)
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: cardDeco(),
-                child: Row(children: [
-                  const Text('★', style: TextStyle(color: kAmber)),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(lastMatch!, style: const TextStyle(color: kTx, fontSize: 12.5))),
-                ]),
-              ),
+            const SizedBox(height: 12),
+            Expanded(
+              child: Column(children: [
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(16),
+                  decoration: cardDeco(r: 18),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      const Icon(Icons.history_rounded, size: 16, color: kAmber),
+                      const SizedBox(width: 8),
+                      const Text('آخر ماتش', style: TextStyle(color: kTx, fontSize: 13.5, fontWeight: FontWeight.w800)),
+                      const Spacer(),
+                      if (lastMatch != null)
+                        TextButton(
+                          onPressed: () => setState(() {}),
+                          child: const Text('تحديث', style: TextStyle(color: kTx2, fontSize: 11.5)),
+                        ),
+                    ]),
+                    const SizedBox(height: 6),
+                    Text(lastMatch ?? 'لسه مفيش ماتشات — ابدأ واحدة مع اللي حواليك',
+                        style: TextStyle(
+                            color: lastMatch == null ? kTx2 : kTx,
+                            fontSize: lastMatch == null ? 12 : 13,
+                            height: 1.5,
+                            fontWeight: lastMatch == null ? FontWeight.w400 : FontWeight.w700)),
+                  ]),
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(16),
+                  decoration: cardDeco(r: 18),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Text('إزاي تلعب', style: TextStyle(color: kTx, fontSize: 13.5, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 10),
+                    _hintRow(Icons.bluetooth_rounded, 'شغّل البلوتوث، وواحد يعمل أوضة والباقي ينضم'),
+                    _hintRow(Icons.wifi_off_rounded, 'مفيش نت ولا حساب — كل حاجة على الجهاز'),
+                    _hintRow(Icons.groups_2_outlined, 'بكاسة من ٣ لـ ٨، وشطرنج واحد لواحد'),
+                  ]),
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(16),
+                  decoration: cardDeco(r: 18),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Text('ابدأ بسرعة', style: TextStyle(color: kTx, fontSize: 13.5, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 12),
+                    Row(children: [
+                      Expanded(
+                        child: _quick('بكاسة', 'assets/icons/spy.png', kCoral, () async {
+                          if (name.isEmpty) return askName();
+                          await Navigator.push(context,
+                              MaterialPageRoute(builder: (_) => BakasaGamePage(bt: bt, name: name)));
+                          setState(() {});
+                        }),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _quick('شطرنج', 'assets/pieces/wN.png', kSky, () async {
+                          if (name.isEmpty) return askName();
+                          await Navigator.push(context,
+                              MaterialPageRoute(builder: (_) => ChessModesPage(bt: bt, name: name)));
+                          setState(() {});
+                        }),
+                      ),
+                    ]),
+                  ]),
+                ),
+                const Spacer(),
+              ]),
+            ),
             bigButton('اسمي: ${name.isEmpty ? '—' : name}', primary: false, onTap: askName),
           ]),
         ),
       ),
     );
   }
+
+  Widget _quick(String label, String asset, Color color, VoidCallback onTap) => Material(
+        color: color.withValues(alpha: .14),
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
+            child: Row(children: [
+              SizedBox(
+                width: 24,
+                height: 24,
+                child: Image.asset(asset, fit: BoxFit.contain),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w800)),
+              ),
+            ]),
+          ),
+        ),
+      );
+
+  Widget _hintRow(IconData icon, String text) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(icon, size: 15, color: kTx2),
+          const SizedBox(width: 10),
+          Expanded(child: Text(text, style: const TextStyle(color: kTx2, fontSize: 12, height: 1.5))),
+        ]),
+      );
 
   Widget _gameCard(String title, String sub, String iconAsset, Color color, VoidCallback onTap) => GestureDetector(
         onTap: onTap,

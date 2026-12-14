@@ -14,7 +14,7 @@ void main() {
   });
 
   testWidgets('update page shows the new version, size and notes', (tester) async {
-    await loadArabicFont();
+    await tester.runAsync(() => loadAllFonts());
     await tester.pump(const Duration(milliseconds: 50));
     tester.view.physicalSize = const Size(720, 1600);
     tester.view.devicePixelRatio = 2;

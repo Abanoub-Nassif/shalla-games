@@ -5,7 +5,7 @@ import 'package:shalla_games/net_page.dart';
 
 void main() {
   testWidgets('net download page shot', (tester) async {
-    await loadArabicFont();
+    await tester.runAsync(() => loadAllFonts());
     await tester.pump(const Duration(milliseconds: 50));
     tester.view.physicalSize = const Size(720, 1600);
     tester.view.devicePixelRatio = 2;

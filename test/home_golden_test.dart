@@ -6,7 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   testWidgets('home screen 720x1600', (tester) async {
-    await loadArabicFont();
+    await tester.runAsync(() => loadAllFonts());
     SharedPreferences.setMockInitialValues({'name': 'بيبو', 'avatar': 0});
     tester.view.physicalSize = const Size(720, 1600);
     tester.view.devicePixelRatio = 2;

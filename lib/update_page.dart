@@ -73,6 +73,29 @@ Future<File> updateTarget() async {
   return File('${dir.path}/update.apk');
 }
 
+Widget _step(int n, String title, String state, bool active) => Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(children: [
+        Container(
+          width: 22,
+          height: 22,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: active ? kLime : const Color(0x14FFFFFF),
+            shape: BoxShape.circle,
+          ),
+          child: Text('$n',
+              style: TextStyle(
+                  color: active ? const Color(0xFF12100F) : kTx2,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w900)),
+        ),
+        const SizedBox(width: 10),
+        Expanded(child: Text(title, style: const TextStyle(color: kTx, fontSize: 13, fontWeight: FontWeight.w700))),
+        Text(state, style: TextStyle(color: active ? kLime : kTx2, fontSize: 11.5)),
+      ]),
+    );
+
 Widget _line(String t) => Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -170,136 +193,188 @@ class _UpdatePageState extends State<UpdatePage> {
     }
   }
 
+  Widget _versionCard() {
+    final rel = _rel;
+    final hasUpdate = rel != null && isNewer(rel.version, kAppVersion);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: cardDeco(r: 18),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(
+            child: Text('نسختك: $kAppVersion',
+                style: const TextStyle(color: kTx, fontSize: 14, fontWeight: FontWeight.w800)),
+          ),
+          if (hasUpdate)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration:
+                  BoxDecoration(color: kLime.withValues(alpha: .18), borderRadius: BorderRadius.circular(999)),
+              child: const Text('فيه تحديث',
+                  style: TextStyle(color: kLime, fontSize: 11.5, fontWeight: FontWeight.w800)),
+            ),
+        ]),
+        if (_loading) ...[
+          const SizedBox(height: 10),
+          const Text('بندوّر على آخر نسخة…', style: TextStyle(color: kTx2, fontSize: 12.5)),
+        ] else if (rel == null) ...[
+          const SizedBox(height: 10),
+          const Text('مقدرتش أوصل لجيتهاب. جرّب تاني لما النت يرجع.',
+              style: TextStyle(color: kTx2, fontSize: 12.5)),
+        ] else if (!hasUpdate) ...[
+          const SizedBox(height: 10),
+          Text('إنت على آخر نسخة ($kAppVersion).', style: const TextStyle(color: kTx2, fontSize: 12.5)),
+        ] else ...[
+          const SizedBox(height: 12),
+          Text('النسخة الجديدة: ${rel.version}',
+              style: const TextStyle(color: kTx, fontSize: 15, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 6),
+          Text('حجم التحميل: ${fmtBytes(rel.size)}', style: const TextStyle(color: kTx2, fontSize: 12.5)),
+          if (rel.notes.trim().isNotEmpty) ...[
+            const SizedBox(height: 12),
+            const Text('الجديد في النسخة',
+                style: TextStyle(color: kLime, fontSize: 12, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 6),
+            Text(
+              rel.notes.trim().split('\n').where((l) => l.trim().isNotEmpty).take(3).join('\n'),
+              style: const TextStyle(color: kTx2, fontSize: 12.5, height: 1.6),
+            ),
+          ],
+        ],
+      ]),
+    );
+  }
+
+  Widget _progressCard() {
+    final s = _dm.state;
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(16),
+      decoration: cardDeco(r: 18),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(
+            child: Text(s.done ? 'التحديث جاهز' : 'بننزّل التحديث…',
+                style: const TextStyle(color: kTx, fontSize: 14, fontWeight: FontWeight.w800)),
+          ),
+          Text('${s.percent}%',
+              style: const TextStyle(color: kLime, fontSize: 16, fontWeight: FontWeight.w900)),
+        ]),
+        const SizedBox(height: 10),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(99),
+          child: LinearProgressIndicator(
+            value: s.total > 0 ? s.progress : null,
+            minHeight: 10,
+            backgroundColor: const Color(0x1AFFFFFF),
+            valueColor: const AlwaysStoppedAnimation<Color>(kLime),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          s.done
+              ? 'تقدر تقفل الشاشة وتكمّل، الملف محفوظ'
+              : '${fmtBytes(s.received)} من ${fmtBytes(s.total)}'
+                  '${s.bytesPerSecond > 0 ? ' · ${fmtBytes(s.bytesPerSecond.round())}/ث' : ''}',
+          style: const TextStyle(color: kTx2, fontSize: 12),
+        ),
+        if (s.error != null) ...[
+          const SizedBox(height: 8),
+          Text('حصلت مشكلة: ${s.error}',
+              style: const TextStyle(color: Color(0xFFFF6B6B), fontSize: 12)),
+        ],
+      ]),
+    );
+  }
+
+  Widget _beforeCard() => Container(
+        width: double.infinity,
+        margin: const EdgeInsets.only(top: 12),
+        padding: const EdgeInsets.all(16),
+        decoration: cardDeco(r: 18),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('قبل ما تحدّث',
+              style: TextStyle(color: kTx, fontSize: 13, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 10),
+          _line('التحميل بيكمل لو قفلت الشاشة أو خرجت من التطبيق'),
+          _line('التثبيت بيقفل التطبيق ثانية ويرجع يفتح'),
+          _line('بياناتك (اسمك، أفاتارك، الشبكة) مش بتتمسح'),
+        ]),
+      );
+
+  Widget _stepsCard() {
+    final s = _dm.state;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: cardDeco(r: 18),
+      child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('خطوات التحديث',
+            style: TextStyle(color: kTx, fontSize: 13, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 12),
+        _step(1, 'التحميل', _started ? (s.done ? 'خلص' : 'شغّال ${s.percent}%') : 'لسه', _started),
+        _step(2, 'التثبيت', _installed ? 'اتفتح المثبّت' : (s.done ? 'جاهز' : 'مستني التحميل'), s.done),
+        _step(3, 'افتح اللعبة', _installed ? 'كمّل من مكانك' : 'آخر خطوة', _installed),
+      ]),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = _dm.state;
     final rel = _rel;
     final hasUpdate = rel != null && isNewer(rel.version, kAppVersion);
+    final cards = Column(children: [
+      _versionCard(),
+      if (_started || s.received > 0) _progressCard(),
+      if (hasUpdate || _started) _beforeCard(),
+      if (_installMsg != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Text(_installMsg!, style: const TextStyle(color: kTx2, fontSize: 12)),
+        ),
+    ]);
+    final Widget action;
+    if (hasUpdate && !s.done) {
+      action = bigButton(_started ? 'بننزّل… ${s.percent}%' : 'حدّث (${fmtBytes(rel.size)})',
+          onTap: _started ? null : _start);
+    } else if (s.done) {
+      action = bigButton(_installed ? 'اتفتح المثبّت' : 'تثبيت', onTap: _installed ? null : _install);
+    } else if (rel == null) {
+      action = bigButton('جرّب تاني', onTap: () {
+        setState(() => _loading = true);
+        _check();
+      });
+    } else {
+      action = bigButton('تمام', onTap: () => Navigator.pop(context));
+    }
     return Scaffold(
       backgroundColor: kBg,
       appBar: AppBar(backgroundColor: kBg, title: const Text('التحديثات')),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-          child: Column(children: [
-            Expanded(
-              child: SingleChildScrollView(
-                child: Column(children: [
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(16),
-                    decoration: cardDeco(r: 18),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Row(children: [
-                        Expanded(
-                          child: Text('نسختك: $kAppVersion',
-                              style: const TextStyle(color: kTx, fontSize: 14, fontWeight: FontWeight.w800)),
-                        ),
-                        if (hasUpdate)
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                            decoration: BoxDecoration(color: kLime.withValues(alpha: .18), borderRadius: BorderRadius.circular(999)),
-                            child: const Text('فيه تحديث', style: TextStyle(color: kLime, fontSize: 11.5, fontWeight: FontWeight.w800)),
-                          ),
-                      ]),
-                      if (_loading) ...[
-                        const SizedBox(height: 10),
-                        const Text('بندوّر على آخر نسخة…', style: TextStyle(color: kTx2, fontSize: 12.5)),
-                      ] else if (rel == null) ...[
-                        const SizedBox(height: 10),
-                        const Text('مقدرتش أوصل لجيتهاب. جرّب تاني لما النت يرجع.',
-                            style: TextStyle(color: kTx2, fontSize: 12.5)),
-                      ] else if (!hasUpdate) ...[
-                        const SizedBox(height: 10),
-                        Text('إنت على آخر نسخة ($kAppVersion).', style: const TextStyle(color: kTx2, fontSize: 12.5)),
-                      ] else ...[
-                        const SizedBox(height: 12),
-                        Text('النسخة الجديدة: ${rel.version}',
-                            style: const TextStyle(color: kTx, fontSize: 15, fontWeight: FontWeight.w900)),
-                        const SizedBox(height: 6),
-                        Text('حجم التحميل: ${fmtBytes(rel.size)}', style: const TextStyle(color: kTx2, fontSize: 12.5)),
-                        if (rel.notes.trim().isNotEmpty) ...[
-                          const SizedBox(height: 12),
-                          const Text('الجديد في النسخة', style: TextStyle(color: kLime, fontSize: 12, fontWeight: FontWeight.w800)),
-                          const SizedBox(height: 6),
-                          Text(
-                            rel.notes.trim().split('\n').where((l) => l.trim().isNotEmpty).take(3).join('\n'),
-                            style: const TextStyle(color: kTx2, fontSize: 12.5, height: 1.6),
-                          ),
-                        ],
-                      ],
-                    ]),
+          child: LayoutBuilder(builder: (ctx, cons) {
+            final tall = cons.maxHeight >= 620;
+            if (!tall) {
+              return Column(children: [
+                Expanded(
+                  child: SingleChildScrollView(
+                    child: Column(children: [cards, const SizedBox(height: 12), _stepsCard()]),
                   ),
-                  const SizedBox(height: 12),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(16),
-                    decoration: cardDeco(r: 18),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      const Text('قبل ما تحدّث', style: TextStyle(color: kTx, fontSize: 13, fontWeight: FontWeight.w800)),
-                      const SizedBox(height: 10),
-                      _line('التحميل بيكمل لو قفلت الشاشة أو خرجت من التطبيق'),
-                      _line('التثبيت بيقفل التطبيق ثانية ويرجع يفتح'),
-                      _line('بياناتك (اسمك، أفاتارك، الشبكة) مش بتتمسح'),
-                    ]),
-                  ),
-                  if (_started || s.received > 0) ...[
-                    const SizedBox(height: 12),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(16),
-                      decoration: cardDeco(r: 18),
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Row(children: [
-                          Expanded(
-                            child: Text(s.done ? 'التحديث جاهز' : 'بننزّل التحديث…',
-                                style: const TextStyle(color: kTx, fontSize: 14, fontWeight: FontWeight.w800)),
-                          ),
-                          Text('${s.percent}%', style: const TextStyle(color: kLime, fontSize: 16, fontWeight: FontWeight.w900)),
-                        ]),
-                        const SizedBox(height: 10),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(99),
-                          child: LinearProgressIndicator(
-                            value: s.total > 0 ? s.progress : null,
-                            minHeight: 10,
-                            backgroundColor: const Color(0x1AFFFFFF),
-                            valueColor: const AlwaysStoppedAnimation<Color>(kLime),
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          s.done
-                              ? 'تقدر تقفل الشاشة وتكمّل، التحميل محفوظ'
-                              : '${fmtBytes(s.received)} من ${fmtBytes(s.total)}'
-                                  '${s.bytesPerSecond > 0 ? ' · ${fmtBytes(s.bytesPerSecond.round())}/ث' : ''}',
-                          style: const TextStyle(color: kTx2, fontSize: 12),
-                        ),
-                        if (s.error != null) ...[
-                          const SizedBox(height: 8),
-                          Text('حصلت مشكلة: ${s.error}', style: const TextStyle(color: Color(0xFFFF6B6B), fontSize: 12)),
-                        ],
-                      ]),
-                    ),
-                  ],
-                  if (_installMsg != null) ...[
-                    const SizedBox(height: 10),
-                    Text(_installMsg!, style: const TextStyle(color: kTx2, fontSize: 12)),
-                  ],
-                ]),
-              ),
-            ),
-            if (hasUpdate && !s.done)
-              bigButton(_started ? 'بننزّل… ${s.percent}%' : 'حدّث (${fmtBytes(rel.size)})',
-                  onTap: _started ? null : _start)
-            else if (s.done)
-              bigButton(_installed ? 'اتفتح المثبّت' : 'تثبيت', onTap: _installed ? null : _install)
-            else if (rel == null)
-              bigButton('جرّب تاني', onTap: () {
-                setState(() => _loading = true);
-                _check();
-              }),
-          ]),
+                ),
+                action,
+              ]);
+            }
+            return Column(children: [
+              cards,
+              const SizedBox(height: 12),
+              Expanded(child: _stepsCard()),
+              action,
+            ]);
+          }),
         ),
       ),
     );

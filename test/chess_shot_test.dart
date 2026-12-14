@@ -9,7 +9,7 @@ const pieces = ['wK','wQ','wR','wB','wN','wP','bK','bQ','bR','bB','bN','bP'];
 
 void main() {
   testWidgets('chess page shot 720x1600', (tester) async {
-    await loadArabicFont();
+    await tester.runAsync(() => loadAllFonts());
     SharedPreferences.setMockInitialValues({'name': 'بيبو'});
     tester.view.physicalSize = const Size(720, 1600);
     tester.view.devicePixelRatio = 2;
@@ -26,7 +26,7 @@ void main() {
   });
 
   testWidgets('board theme sheet', (tester) async {
-    await loadArabicFont();
+    await tester.runAsync(() => loadAllFonts());
     SharedPreferences.setMockInitialValues({'name': 'بيبو'});
     tester.view.physicalSize = const Size(720, 1600);
     tester.view.devicePixelRatio = 2;

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'font_helper.dart';
+import 'package:shalla_games/avatar_picker.dart';
 import 'package:shalla_games/bakasa_game.dart';
 import 'package:shalla_games/bt.dart';
 
@@ -20,11 +21,16 @@ Widget page({required BkPhase phase, String? word, bool outsider = false, Map<St
     );
 
 Future<void> shot(WidgetTester tester, Widget w, String name) async {
-  await loadArabicFont();
+  await tester.runAsync(() => loadAllFonts());
   tester.view.physicalSize = const Size(720, 1600);
   tester.view.devicePixelRatio = 2;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(w);
+  await tester.runAsync(() async {
+    for (final a in kAvatars) {
+      await precacheImage(AssetImage('assets/avatars/$a.png'), tester.element(find.byType(BakasaGamePage)));
+    }
+  });
   await tester.pump(const Duration(milliseconds: 200));
   await expectLater(find.byType(BakasaGamePage), matchesGoldenFile('goldens/$name.png'));
 }
