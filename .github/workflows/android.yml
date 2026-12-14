@@ -64,6 +64,15 @@ jobs:
           curl -sL -o "/tmp/$NET" "https://tests.stockfishchess.org/api/nn/$NET"
           ls -l "/tmp/$NET"
           gh release create engine-net-1 "/tmp/$NET" -t "Stockfish network" -n "Evaluation network downloaded once by the app."
+      - name: The app version constant must match pubspec
+        run: |
+          set -e
+          PV=$(grep '^version:' pubspec.yaml | sed 's/version: \([0-9.]*\).*/\1/')
+          grep -q "kAppVersion = '$PV'" lib/version.dart || {
+            echo "version mismatch: pubspec is $PV but lib/version.dart says something else"
+            exit 1
+          }
+          echo "version matches: $PV"
       - name: Keystore
         run: echo "${{ secrets.SHALLA_KS_B64 }}" | base64 -d > "$RUNNER_TEMP/shalla.jks"
       - name: Build
@@ -77,8 +86,8 @@ jobs:
       - name: Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.3.0
-          name: "v1.3.0 — نسخة تحديث صغيرة + شاشة تحديث"
+          tag_name: v1.3.1
+          name: "v1.3.1 — شاشة تحديث + إصلاح الأفاتار (نسخة صغيرة)"
           body: |
             إصلاح التبييت: كان بيتأكد من مربعات الرتبة الغلط، فكان مسموح في أوضاع ممنوعة.\nكمان: حقوق التبييت بقت مظبوطة من أول اللعبة، وعلامات الكش والمات في سجل النقلات (كانت بتتحسب على الخصم غلط).\n٣٧ اختبار وحدة للقوانين: التبييت (مسموح/ممنوع في كل حالة)، الأخذ بالتجاوز، الترقية، الكش، الكش مات، الستال ميت، والنقلة اللي بتسيب الملك في كش.
           files: build/app/outputs/flutter-apk/app-release.apk

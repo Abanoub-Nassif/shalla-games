@@ -10,6 +10,8 @@ import 'bakasa_game.dart';
 import 'chess_style.dart';
 import 'net_download.dart';
 import 'net_page.dart';
+import 'update_page.dart';
+import 'version.dart';
 
 const kBg = Color(0xFF141021), kBg2 = Color(0xFF1B1530), kCard = Color(0xFF221A38);
 const kCard2 = Color(0xFF2A2145), kLine = Color(0x14FFFFFF);
@@ -99,11 +101,23 @@ class _HomePageState extends State<HomePage> {
         lastMatch = p.getString('lastMatch');
       });
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeAskForNet());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _maybeAskForNet();
+      _checkUpdate();
+    });
   }
 
   /// The evaluation network is a one-time download, so ask once at the start
   /// instead of silently failing the first time someone analyses a game.
+  bool _updateAvailable = false;
+
+  Future<void> _checkUpdate() async {
+    final rel = await fetchLatestRelease();
+    if (!mounted || rel == null) return;
+    final newer = isNewer(rel.version, kAppVersion);
+    if (newer != _updateAvailable) setState(() => _updateAvailable = newer);
+  }
+
   Future<void> _maybeAskForNet() async {
     if (await ensureNet()) return;
     final p = await SharedPreferences.getInstance();
@@ -159,6 +173,34 @@ class _HomePageState extends State<HomePage> {
                 ]),
               ),
               TextButton(onPressed: askName, child: Text(name.isEmpty ? 'اكتب اسمك' : name, style: const TextStyle(color: kLime))),
+              const SizedBox(width: 4),
+              InkWell(
+                key: const Key('home_settings'),
+                borderRadius: BorderRadius.circular(12),
+                onTap: () async {
+                  await Navigator.push(context, MaterialPageRoute(builder: (_) => const UpdatePage()));
+                  _checkUpdate();
+                },
+                child: Container(
+                  width: 38,
+                  height: 38,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: const Color(0x14FFFFFF), borderRadius: BorderRadius.circular(12)),
+                  child: Stack(children: [
+                    const Icon(Icons.settings_outlined, color: kTx2, size: 20),
+                    if (_updateAvailable)
+                      Positioned(
+                        right: 0,
+                        top: 0,
+                        child: Container(
+                          width: 8,
+                          height: 8,
+                          decoration: const BoxDecoration(color: kLime, shape: BoxShape.circle),
+                        ),
+                      ),
+                  ]),
+                ),
+              ),
             ]),
             const SizedBox(height: 18),
             _gameCard('بكاسة', 'كلمة مخفية · ٤ لـ ٨ لاعبين', 'assets/icons/spy.png', kCoral, () async {

@@ -11,7 +11,10 @@ void main() {
     tester.view.physicalSize = const Size(720, 1600);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(const MaterialApp(home: HomePage()));
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData(fontFamily: 'Tajawal', brightness: Brightness.dark),
+      home: const HomePage(),
+    ));
     await tester.runAsync(() async {
       for (final p in ['assets/pieces/wN.png', 'assets/icons/spy.png']) {
         await precacheImage(AssetImage(p), tester.element(find.byType(HomePage)));

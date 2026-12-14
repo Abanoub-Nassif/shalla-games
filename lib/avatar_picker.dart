@@ -11,6 +11,18 @@ const kAvatarNames = <String>[
   'فارس', 'صاروخ', 'صبّار', 'تاج', 'قمر', 'زهر'
 ];
 
+/// The avatar the player picked, kept in prefs so every screen and every later
+/// launch shows the same one.
+Future<int> savedAvatarIndex() async {
+  try {
+    final p = await SharedPreferences.getInstance();
+    final a = p.getInt('avatar') ?? 0;
+    return a.clamp(0, kAvatars.length - 1);
+  } catch (_) {
+    return 0;
+  }
+}
+
 class AvatarScreen extends StatefulWidget {
   const AvatarScreen({super.key});
   @override

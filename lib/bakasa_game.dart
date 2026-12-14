@@ -82,6 +82,7 @@ class BakasaGamePage extends StatefulWidget {
   final bool demoOutsider;
   final List<String>? demoPlayers;
   final Map<String, int>? demoScores;
+  final int avatarIndex;
   const BakasaGamePage({
     super.key,
     required this.bt,
@@ -92,6 +93,7 @@ class BakasaGamePage extends StatefulWidget {
     this.demoCategory,
     this.demoOutsider = false,
     this.demoPlayers,
+    this.avatarIndex = 0,
     this.demoScores,
   });
 
@@ -105,6 +107,20 @@ class _BakasaGamePageState extends State<BakasaGamePage> {
 
   final List<Link> guests = [];
   final Map<String, Link> guestLinks = {};
+  int _avatar = 0;
+
+  /// Avatar index each remote player announced when joining.
+  final Map<String, int> peerAvatars = {};
+
+  /// The local player's own avatar comes from their saved choice; guests send
+  /// theirs in the hello message; anyone else gets a stable name-derived one.
+  String avatarFor(String p) {
+    if (p == widget.name) return kAvatars[_avatar % kAvatars.length];
+    final peer = peerAvatars[p];
+    if (peer != null) return kAvatars[peer % kAvatars.length];
+    final h = p.codeUnits.fold<int>(0, (a, c) => (a * 31 + c) & 0x7fffffff);
+    return kAvatars[h % kAvatars.length];
+  }
   final List<String> players = [];
   final Map<String, int> scores = {};
   final Map<String, Set<String>> votes = {};
@@ -131,6 +147,10 @@ class _BakasaGamePageState extends State<BakasaGamePage> {
   void initState() {
     super.initState();
     link = widget.link;
+    _avatar = widget.avatarIndex;
+    savedAvatarIndex().then((a) {
+      if (mounted && a != _avatar) setState(() => _avatar = a);
+    });
     players.add(widget.name);
     scores[widget.name] = 0;
     if (widget.demoPlayers != null) {
@@ -156,7 +176,7 @@ class _BakasaGamePageState extends State<BakasaGamePage> {
     }
     if (link != null) {
       sub = widget.bt.lines(link!).listen(_onMessage);
-      if (!link!.host) link!.send({'t': 'bk_hello', 'name': widget.name});
+      if (!link!.host) link!.send({'t': 'bk_hello', 'name': widget.name, 'a': _avatar});
     } else {
       widget.bt.onLink = (l) {
         guests.add(l);
@@ -181,6 +201,8 @@ class _BakasaGamePageState extends State<BakasaGamePage> {
   void _onGuestMessage(Link l, Map<String, dynamic> m) {
     final t = m['t'];
     if (t == 'bk_hello') {
+      final a = m['a'];
+      if (a is int) peerAvatars['${m['name']}'] = a;
       final n = '${m['name']}';
       guestLinks[n] = l;
       if (!players.contains(n)) players.add(n);
@@ -447,6 +469,14 @@ class _BakasaGamePageState extends State<BakasaGamePage> {
       );
 
   Widget _lobby() {
+    return LayoutBuilder(builder: (ctx, c) {
+      // Short screens (landscape, small phones) scroll instead of overflowing.
+      if (c.maxHeight >= 560) return _lobbyBody();
+      return SingleChildScrollView(child: SizedBox(height: 560, child: _lobbyBody()));
+    });
+  }
+
+  Widget _lobbyBody() {
     return Column(children: [
       Expanded(
         child: Column(children: [
@@ -463,7 +493,7 @@ class _BakasaGamePageState extends State<BakasaGamePage> {
                     padding: const EdgeInsets.all(2),
                     decoration: BoxDecoration(color: const Color(0x14FFFFFF), borderRadius: BorderRadius.circular(12)),
                     child: Image.asset(
-                      'assets/avatars/${kAvatars[players.indexOf(p) % kAvatars.length]}.png',
+                      'assets/avatars/${avatarFor(p)}.png',
                       fit: BoxFit.contain,
                     ),
                   ),
@@ -549,8 +579,13 @@ class _BakasaGamePageState extends State<BakasaGamePage> {
                   Icon(isHost ? Icons.bluetooth_searching : Icons.bluetooth_connected,
                       size: 15, color: isHost ? kLime : kSky),
                   const SizedBox(width: 6),
-                  Text(isHost ? 'بلوتوث شغال · بنستنى الباقي' : 'متوصّل بالمضيف',
-                      style: TextStyle(color: isHost ? kLime : kSky, fontSize: 12, fontWeight: FontWeight.w700)),
+                  Flexible(
+                    child: Text(isHost ? 'بلوتوث شغال · بنستنى الباقي' : 'متوصل بالمضيف',
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: isHost ? kLime : kSky, fontSize: 12, fontWeight: FontWeight.w700)),
+                  ),
                 ]),
               ]),
             ),
@@ -935,8 +970,7 @@ class _BakasaGamePageState extends State<BakasaGamePage> {
                     padding: const EdgeInsets.all(2),
                     margin: const EdgeInsets.only(left: 8),
                     decoration: BoxDecoration(color: const Color(0x14FFFFFF), borderRadius: BorderRadius.circular(11)),
-                    child: Image.asset('assets/avatars/${kAvatars[players.indexOf(p) % kAvatars.length]}.png',
-                        fit: BoxFit.contain),
+                    child: Image.asset('assets/avatars/${avatarFor(p)}.png', fit: BoxFit.contain),
                   ),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
