@@ -42,6 +42,16 @@ jobs:
           mkdir -p assets/engine
           curl -sL -o "assets/engine/$NET" "https://tests.stockfishchess.org/api/nn/$NET"
           ls -l assets/engine/
+      - name: The bundled network must be the file the app looks for
+        run: |
+          set -e
+          if [ -f "assets/engine/$NET" ]; then
+            grep -q "kNetFileName = '$NET'" lib/net_download.dart || {
+              echo "net name mismatch: engine network is $NET but lib/net_download.dart expects another name"
+              exit 1
+            }
+            echo "net name matches the app constant"
+          fi
       - name: Publish the evaluation network once (separate asset, not in the APK)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
