@@ -127,16 +127,22 @@ jobs:
               if abi.endswith('arm64-v8a'):
                   for lib in ('libflutter.so', 'libapp.so', 'libstockfish.so'):
                       data = z.read(f'{abi}/{lib}')
-                      phoff, = struct.unpack_from('<I', data, 0x1C)
-                      phentsize, phnum = struct.unpack_from('<HH', data, 0x2A)
+                      is64 = data[4] == 2
+                      if is64:
+                          phoff, = struct.unpack_from('<Q', data, 0x20)
+                          phentsize, phnum = struct.unpack_from('<HH', data, 0x36)
+                      else:
+                          phoff, = struct.unpack_from('<I', data, 0x1C)
+                          phentsize, phnum = struct.unpack_from('<HH', data, 0x2A)
                       aligns = []
                       for i in range(phnum):
-                          p_type, = struct.unpack_from('<I', data, phoff + i * phentsize)
-                          p_align, = struct.unpack_from('<Q', data, phoff + i * phentsize + 0x30)
+                          p = phoff + i * phentsize
+                          p_type, = struct.unpack_from('<I', data, p)
+                          p_align, = struct.unpack_from('<Q', data, p + 0x30) if is64 else struct.unpack_from('<I', data, p + 0x1C)
                           if p_type == 1:
                               aligns.append(p_align)
                       print(f'  {lib}: LOAD align {[hex(a) for a in aligns]}')
-                      if min(aligns) < 0x4000:
+                      if not aligns or min(aligns) < 0x4000:
                           bad.append(f'{apk}: {lib} is not 16 KB aligned ({hex(min(aligns))})')
           if bad:
               print('\n'.join(bad))
