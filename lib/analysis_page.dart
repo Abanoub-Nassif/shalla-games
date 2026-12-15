@@ -41,12 +41,12 @@ class MoveTag {
 }
 
 // Chess.com's classification colours.
-const kBook = MoveTag('Book', 'assets/badges/book.png', Color(0xFFA88865));
+const kBook = MoveTag('Book', 'assets/badges/book.png', Color(0xFFD5A47D));
 const kBrilliant = MoveTag('Brilliant', 'assets/badges/brilliant.png', Color(0xFF26C2A3));
 const kGreat = MoveTag('Great', 'assets/badges/great.png', Color(0xFF749BBF));
 const kBest = MoveTag('Best', 'assets/badges/best.png', Color(0xFF81B64C));
-const kExcellent = MoveTag('Excellent', 'assets/badges/excellent.png', Color(0xFF96BC4B));
-const kGood = MoveTag('Good', 'assets/badges/good.png', Color(0xFF96AF8B));
+const kExcellent = MoveTag('Excellent', 'assets/badges/excellent.png', Color(0xFF81B64C));
+const kGood = MoveTag('Good', 'assets/badges/good.png', Color(0xFF95B776));
 const kInaccuracy = MoveTag('Inaccuracy', 'assets/badges/inaccuracy.png', Color(0xFFF7C631));
 const kMistake = MoveTag('Mistake', 'assets/badges/mistake.png', Color(0xFFFFA459));
 const kMiss = MoveTag('Miss', 'assets/badges/miss.png', Color(0xFFFF7769));
@@ -378,7 +378,7 @@ class _AnalysisPageState extends State<AnalysisPage> {
             // the board is the full width of the screen, like chess.com, and
             // every square is a perfect square whatever the phone size is
             final cell =
-                ((MediaQuery.of(context).size.width - 2) / 8).floorToDouble();
+                ((MediaQuery.of(context).size.width - 16) / 8).floorToDouble();
             return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Row(children: [
                 GestureDetector(
@@ -423,9 +423,10 @@ class _AnalysisPageState extends State<AnalysisPage> {
                 padding: const EdgeInsets.all(11),
                 decoration: cardDeco(r: 16),
                 child: Row(children: [
-                  ClipOval(
-                    child: Image.asset('assets/avatars/${kAvatars[cursor == 0 ? 0 : 0]}.png',
-                        width: 32, height: 32, fit: BoxFit.cover),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(2),
+                    child: Image.asset('assets/avatars/${kAvatars[0]}.png',
+                        width: 48, height: 48, fit: BoxFit.cover),
                   ),
                   const SizedBox(width: 10),
                   Expanded(

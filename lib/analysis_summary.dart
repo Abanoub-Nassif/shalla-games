@@ -166,9 +166,10 @@ class _AnalysisSummaryPageState extends State<AnalysisSummaryPage> {
               child: Row(children: [
                 Expanded(
                   child: Column(children: [
-                    ClipOval(
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(2),
                       child: Image.asset('assets/avatars/${kAvatars[0]}.png',
-                          width: 38, height: 38, fit: BoxFit.cover),
+                          width: 44, height: 44, fit: BoxFit.cover),
                     ),
                     const SizedBox(height: 6),
                     const Text('الأبيض', style: TextStyle(color: kTx2, fontSize: 11)),
@@ -180,9 +181,10 @@ class _AnalysisSummaryPageState extends State<AnalysisSummaryPage> {
                 Container(width: 1, height: 62, color: kLine),
                 Expanded(
                   child: Column(children: [
-                    ClipOval(
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(2),
                       child: Image.asset('assets/avatars/${kAvatars[2]}.png',
-                          width: 38, height: 38, fit: BoxFit.cover),
+                          width: 44, height: 44, fit: BoxFit.cover),
                     ),
                     const SizedBox(height: 6),
                     const Text('الأسود', style: TextStyle(color: kTx2, fontSize: 11)),
