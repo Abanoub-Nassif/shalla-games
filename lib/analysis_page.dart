@@ -19,20 +19,21 @@ class AnalysisPage extends StatefulWidget {
 
 class MoveTag {
   final String label;
-  final String symbol;
+  /// The badge art shipped in assets/badges. Real images instead of emoji.
+  final String asset;
   final Color color;
-  const MoveTag(this.label, this.symbol, this.color);
+  const MoveTag(this.label, this.asset, this.color);
 }
 
-const kBook = MoveTag('Book', '📖', Color(0xFFB08968));
-const kBrilliant = MoveTag('Brilliant', '!!', Color(0xFF26C6DA));
-const kGreat = MoveTag('Great', '!', Color(0xFF4A9BFF));
-const kBest = MoveTag('Best', '★', Color(0xFF7BC950));
-const kExcellent = MoveTag('Excellent', '✓', Color(0xFFA5D66B));
-const kGood = MoveTag('Good', '·', Color(0xFF9AA5B1));
-const kInaccuracy = MoveTag('Inaccuracy', '?!', Color(0xFFE8C547));
-const kMistake = MoveTag('Mistake', '?', Color(0xFFF08A3C));
-const kBlunder = MoveTag('Blunder', '??', Color(0xFFE5484D));
+const kBook = MoveTag('Book', 'assets/badges/book.png', Color(0xFFB08968));
+const kBrilliant = MoveTag('Brilliant', 'assets/badges/brilliant.png', Color(0xFF26C6DA));
+const kGreat = MoveTag('Great', 'assets/badges/great.png', Color(0xFF4A9BFF));
+const kBest = MoveTag('Best', 'assets/badges/best.png', Color(0xFF7BC950));
+const kExcellent = MoveTag('Excellent', 'assets/badges/excellent.png', Color(0xFFA5D66B));
+const kGood = MoveTag('Good', 'assets/badges/good.png', Color(0xFF9AA5B1));
+const kInaccuracy = MoveTag('Inaccuracy', 'assets/badges/inaccuracy.png', Color(0xFFE8C547));
+const kMistake = MoveTag('Mistake', 'assets/badges/mistake.png', Color(0xFFF08A3C));
+const kBlunder = MoveTag('Blunder', 'assets/badges/blunder.png', Color(0xFFE5484D));
 
 const _bookMoves = <String>{
   'e2e4','d2d4','c2c4','g1f3','e7e5','c7c5','e7e6','c7c6','d7d5','g8f6','b8c6','b1c3',
@@ -195,16 +196,13 @@ class _AnalysisPageState extends State<AnalysisPage> {
                             child: Text(widget.sans.length > i ? widget.sans[i] : widget.moves[i].uci,
                                 style: const TextStyle(color: kTx, fontSize: 13.5, fontWeight: FontWeight.w700)),
                           ),
-                          Container(
-                            width: 26,
+                          SizedBox(
+                            width: 22,
                             height: 22,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: tag.color.withValues(alpha: .18),
-                              borderRadius: BorderRadius.circular(6),
+                            child: Semantics(
+                              label: tag.label,
+                              child: Image.asset(tag.asset, fit: BoxFit.contain),
                             ),
-                            child: Text(tag.symbol,
-                                style: TextStyle(color: tag.color, fontSize: 11, fontWeight: FontWeight.w900)),
                           ),
                           const SizedBox(width: 6),
                           SizedBox(

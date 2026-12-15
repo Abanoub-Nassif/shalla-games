@@ -23,21 +23,22 @@ const List<BoardTheme> kBoardThemes = [
   BoardTheme('بني', Color(0xFFF0D9B5), Color(0xFFB58863)),
 ];
 
-/// Move classification colours from the spec.
+/// Move classification badges: the label, the badge art in assets/badges,
+/// and the colour it is tinted with.
 class Badge {
   final String label;
-  final String symbol;
+  final String asset;
   final Color color;
-  const Badge(this.label, this.symbol, this.color);
+  const Badge(this.label, this.asset, this.color);
 }
 
-const kBadgeBrilliant = Badge('Brilliant', '!!', Color(0xFF26C2A3));
-const kBadgeGreat = Badge('Great', '!', Color(0xFF749BBF));
-const kBadgeBest = Badge('Best', '★', Color(0xFF81B64C));
-const kBadgeExcellent = Badge('Excellent', '✓', Color(0xFF95BB4A));
-const kBadgeGood = Badge('Good', '·', Color(0xFF9A958F));
-const kBadgeBook = Badge('Book', '📖', Color(0xFFA88865));
-const kBadgeInaccuracy = Badge('Inaccuracy', '?!', Color(0xFFF7C631));
-const kBadgeMistake = Badge('Mistake', '?', Color(0xFFFFA459));
-const kBadgeMiss = Badge('Miss', '×', Color(0xFFFF7769));
-const kBadgeBlunder = Badge('Blunder', '??', Color(0xFFFA412D));
+const kBadgeBrilliant = Badge('Brilliant', 'assets/badges/brilliant.png', Color(0xFF26C2A3));
+const kBadgeGreat = Badge('Great', 'assets/badges/great.png', Color(0xFF749BBF));
+const kBadgeBest = Badge('Best', 'assets/badges/best.png', Color(0xFF81B64C));
+const kBadgeExcellent = Badge('Excellent', 'assets/badges/excellent.png', Color(0xFF95BB4A));
+const kBadgeGood = Badge('Good', 'assets/badges/good.png', Color(0xFF9A958F));
+const kBadgeBook = Badge('Book', 'assets/badges/book.png', Color(0xFFA88865));
+const kBadgeInaccuracy = Badge('Inaccuracy', 'assets/badges/inaccuracy.png', Color(0xFFF7C631));
+const kBadgeMistake = Badge('Mistake', 'assets/badges/mistake.png', Color(0xFFFFA459));
+const kBadgeMiss = Badge('Miss', 'assets/badges/blunder.png', Color(0xFFFF7769));
+const kBadgeBlunder = Badge('Blunder', 'assets/badges/blunder.png', Color(0xFFFA412D));

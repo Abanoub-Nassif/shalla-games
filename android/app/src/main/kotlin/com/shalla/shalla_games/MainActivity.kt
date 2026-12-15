@@ -42,6 +42,7 @@ class MainActivity : FlutterActivity() {
                         result.success(on)
                     }
                     "nativeLibDir" -> result.success(applicationInfo.nativeLibraryDir)
+                    "supportedAbis" -> result.success(Build.SUPPORTED_64_BIT_ABIS.toList())
                     "canInstall" -> {
                         val ok = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
                             packageManager.canRequestPackageInstalls() else true

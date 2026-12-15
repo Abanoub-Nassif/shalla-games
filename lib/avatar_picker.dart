@@ -23,8 +23,22 @@ Future<int> savedAvatarIndex() async {
   }
 }
 
+/// The name the player saved on the first run. Empty means there is no profile
+/// yet, so the app has to ask for one.
+Future<String> savedName() async {
+  try {
+    final p = await SharedPreferences.getInstance();
+    return (p.getString('name') ?? '').trim();
+  } catch (_) {
+    return '';
+  }
+}
+
+/// First run: pick a name and an avatar. From the settings it opens in editing
+/// mode, saves the same two values and comes back instead of opening home.
 class AvatarScreen extends StatefulWidget {
-  const AvatarScreen({super.key});
+  const AvatarScreen({super.key, this.editing = false});
+  final bool editing;
   @override
   State<AvatarScreen> createState() => _AvatarScreenState();
 }
@@ -66,6 +80,10 @@ class _AvatarScreenState extends State<AvatarScreen> {
     await p.setString('name', n);
     await p.setInt('avatar', _i);
     if (!mounted) return;
+    if (widget.editing) {
+      Navigator.pop(context, true);
+      return;
+    }
     Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const HomePage()));
   }
 
@@ -85,7 +103,16 @@ class _AvatarScreenState extends State<AvatarScreen> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
                   child: Row(children: [
-                    const Text('الشلة جيمز', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: kTx2)),
+                    if (widget.editing)
+                      IconButton(
+                        key: const Key('profile_back'),
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                        onPressed: () => Navigator.pop(context),
+                        icon: const Icon(Icons.arrow_forward, color: kTx2, size: 20),
+                      ),
+                    Text(widget.editing ? 'بياناتك' : 'الشلة جيمز',
+                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: kTx2)),
                     const Spacer(),
                     Text('سوايب ←', style: TextStyle(fontSize: 11, color: kTx2.withValues(alpha: .8))),
                   ]),
@@ -199,7 +226,7 @@ class _AvatarScreenState extends State<AvatarScreen> {
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
-                  child: bigButton('يلا بينا', onTap: _go),
+                  child: bigButton(widget.editing ? 'حفظ' : 'يلا بينا', onTap: _go),
                 ),
               ]),
             ),

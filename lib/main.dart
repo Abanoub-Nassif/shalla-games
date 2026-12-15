@@ -33,8 +33,49 @@ class ShallaApp extends StatelessWidget {
           colorScheme: const ColorScheme.dark(primary: kLime, secondary: kSky, surface: kCard),
           fontFamily: 'Tajawal',
         ),
-        home: const AvatarScreen(),
+        home: const StartGate(),
       );
+}
+
+/// The first launch asks for a name and an avatar; after that the app opens
+/// straight on the home screen with what was saved.
+class StartGate extends StatefulWidget {
+  const StartGate({super.key});
+  @override
+  State<StartGate> createState() => _StartGateState();
+}
+
+class _StartGateState extends State<StartGate> {
+  bool _ready = false;
+  bool _hasProfile = false;
+
+  @override
+  void initState() {
+    super.initState();
+    savedName().then((n) {
+      if (!mounted) return;
+      setState(() {
+        _hasProfile = n.isNotEmpty;
+        _ready = true;
+      });
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_ready) {
+      return const Scaffold(
+        body: Center(
+          child: SizedBox(
+            width: 64,
+            height: 64,
+            child: Image(image: AssetImage('assets/pieces/wN.png'), fit: BoxFit.contain),
+          ),
+        ),
+      );
+    }
+    return _hasProfile ? const HomePage() : const AvatarScreen();
+  }
 }
 
 BoxDecoration cardDeco({Color border = kLine, double r = 22, Gradient? g}) => BoxDecoration(
@@ -90,6 +131,7 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   final bt = BtService();
   String name = '';
+  int avatarIndex = 0;
   String? lastMatch;
 
   @override
@@ -98,6 +140,7 @@ class _HomePageState extends State<HomePage> {
     SharedPreferences.getInstance().then((p) {
       setState(() {
         name = p.getString('name') ?? '';
+        avatarIndex = (p.getInt('avatar') ?? 0).clamp(0, kAvatars.length - 1);
         lastMatch = p.getString('lastMatch');
       });
     });
@@ -127,24 +170,17 @@ class _HomePageState extends State<HomePage> {
     await Navigator.push(context, MaterialPageRoute(builder: (_) => const NetDownloadPage()));
   }
 
-  Future<void> askName() async {
-    final c = TextEditingController(text: name);
-    final v = await showDialog<String>(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('اسمك إيه؟'),
-        content: TextField(controller: c, autofocus: true, maxLength: 14),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(context, c.text.trim()), child: const Text('تمام')),
-        ],
-      ),
-    );
-    if (v != null && v.isNotEmpty) {
-      final p = await SharedPreferences.getInstance();
-      await p.setString('name', v);
-      setState(() => name = v);
-    }
+  /// Opens the same name + avatar screen the first launch uses, then shows
+  /// whatever was saved when it closes.
+  Future<void> editProfile() async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => const AvatarScreen(editing: true)));
+    if (!mounted) return;
+    final p = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() {
+      name = p.getString('name') ?? name;
+      avatarIndex = (p.getInt('avatar') ?? avatarIndex).clamp(0, kAvatars.length - 1);
+    });
   }
 
   @override
@@ -172,7 +208,25 @@ class _HomePageState extends State<HomePage> {
                   Text('من غير نت · بلوتوث بس', style: TextStyle(fontSize: 11, color: kTx2)),
                 ]),
               ),
-              TextButton(onPressed: askName, child: Text(name.isEmpty ? 'اكتب اسمك' : name, style: const TextStyle(color: kLime))),
+              InkWell(
+                key: const Key('home_profile'),
+                borderRadius: BorderRadius.circular(99),
+                onTap: editProfile,
+                child: Row(children: [
+                  ClipOval(
+                    child: Image.asset('assets/avatars/${kAvatars[avatarIndex]}.png',
+                        width: 30, height: 30, fit: BoxFit.cover),
+                  ),
+                  const SizedBox(width: 6),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 96),
+                    child: Text(name.isEmpty ? 'اكتب اسمك' : name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: kLime, fontWeight: FontWeight.w800, fontSize: 13)),
+                  ),
+                ]),
+              ),
               const SizedBox(width: 4),
               InkWell(
                 key: const Key('home_settings'),
@@ -204,13 +258,13 @@ class _HomePageState extends State<HomePage> {
             ]),
             const SizedBox(height: 18),
             _gameCard('بكاسة', 'كلمة مخفية · ٤ لـ ٨ لاعبين', 'assets/icons/spy.png', kCoral, () async {
-              if (name.isEmpty) return askName();
+              if (name.isEmpty) return editProfile();
               await Navigator.push(context, MaterialPageRoute(builder: (_) => BakasaGamePage(bt: bt, name: name)));
               setState(() {});
             }),
             const SizedBox(height: 12),
             _gameCard('شطرنج', 'مع اللي حواليك أو على نفس الجهاز', 'assets/pieces/wN.png', kSky, () async {
-              if (name.isEmpty) return askName();
+              if (name.isEmpty) return editProfile();
               await Navigator.push(context, MaterialPageRoute(builder: (_) => ChessModesPage(bt: bt, name: name)));
               setState(() {});
             }),
@@ -266,7 +320,7 @@ class _HomePageState extends State<HomePage> {
                     Row(children: [
                       Expanded(
                         child: _quick('بكاسة', 'assets/icons/spy.png', kCoral, () async {
-                          if (name.isEmpty) return askName();
+                          if (name.isEmpty) return editProfile();
                           await Navigator.push(context,
                               MaterialPageRoute(builder: (_) => BakasaGamePage(bt: bt, name: name)));
                           setState(() {});
@@ -275,7 +329,7 @@ class _HomePageState extends State<HomePage> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: _quick('شطرنج', 'assets/pieces/wN.png', kSky, () async {
-                          if (name.isEmpty) return askName();
+                          if (name.isEmpty) return editProfile();
                           await Navigator.push(context,
                               MaterialPageRoute(builder: (_) => ChessModesPage(bt: bt, name: name)));
                           setState(() {});
@@ -287,7 +341,7 @@ class _HomePageState extends State<HomePage> {
                 const Spacer(),
               ]),
             ),
-            bigButton('اسمي: ${name.isEmpty ? '—' : name}', primary: false, onTap: askName),
+            bigButton('اسمي: ${name.isEmpty ? '—' : name}', primary: false, onTap: editProfile),
           ]),
         ),
       ),

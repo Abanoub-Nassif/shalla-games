@@ -4,8 +4,10 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'main.dart' show kBg, kLime, kTx, kTx2, bigButton, cardDeco;
+import 'avatar_picker.dart' show kAvatars, AvatarScreen;
 import 'net_download.dart' show DownloadManager, fmtBytes;
 import 'version.dart';
 
@@ -29,6 +31,36 @@ int versionCode(String v) {
 
 bool isNewer(String remote, String current) => versionCode(remote) > versionCode(current);
 
+/// True when this phone runs 64-bit code, so the update must be the arm64
+/// build. Handing a 64-bit phone the 32-bit-only APK installs fine and then
+/// dies on the first launch, which is exactly the bug v1.3.3 fixes.
+Future<bool> deviceIs64Bit() async {
+  try {
+    final abis = await const MethodChannel('shalla/bt').invokeMethod<List<dynamic>>('supportedAbis');
+    if (abis == null) return false;
+    return abis.any((a) => '$a'.contains('64'));
+  } catch (_) {
+    return false;
+  }
+}
+
+/// The APK in a release that fits this device. Releases before v1.3.3 carried
+/// one unsuffixed APK, and that still counts as a match.
+Map<dynamic, dynamic>? pickApkAsset(List<dynamic> assets, bool is64) {
+  Map<dynamic, dynamic>? unsuffixed;
+  for (final a in assets) {
+    if (a is! Map) continue;
+    final name = '${a['name'] ?? ''}'.toLowerCase();
+    if (!name.endsWith('.apk')) continue;
+    final arm64 = name.contains('arm64') || name.contains('aarch64');
+    final arm32 = name.contains('armv7') || name.contains('armeabi');
+    if (is64 && arm64) return a;
+    if (!is64 && arm32) return a;
+    if (!arm64 && !arm32) unsuffixed ??= a;
+  }
+  return unsuffixed;
+}
+
 /// Reads the newest published release with an APK attached.
 Future<ReleaseInfo?> fetchLatestRelease() async {
   try {
@@ -45,22 +77,20 @@ Future<ReleaseInfo?> fetchLatestRelease() async {
     client.close();
     final list = jsonDecode(body);
     if (list is! List) return null;
+    final is64 = await deviceIs64Bit();
     for (final r in list) {
       if (r is! Map) continue;
       if (r['prerelease'] == true || r['draft'] == true) continue;
       final assets = r['assets'];
       if (assets is! List) continue;
-      for (final a in assets) {
-        if (a is! Map) continue;
-        final name = '${a['name'] ?? ''}';
-        if (!name.endsWith('.apk')) continue;
-        return ReleaseInfo(
-          tag: '${r['tag_name'] ?? ''}',
-          notes: '${r['body'] ?? ''}',
-          apkUrl: '${a['browser_download_url'] ?? ''}',
-          size: (a['size'] is int) ? a['size'] as int : 0,
-        );
-      }
+      final a = pickApkAsset(assets, is64);
+      if (a == null) continue;
+      return ReleaseInfo(
+        tag: '${r['tag_name'] ?? ''}',
+        notes: '${r['body'] ?? ''}',
+        apkUrl: '${a['browser_download_url'] ?? ''}',
+        size: (a['size'] is int) ? a['size'] as int : 0,
+      );
     }
   } catch (_) {}
   return null;
@@ -126,13 +156,61 @@ class _UpdatePageState extends State<UpdatePage> {
   bool _started = false;
   bool _installed = false;
   String? _installMsg;
+  String _pname = '';
+  int _pavatar = 0;
 
   @override
   void initState() {
     super.initState();
     _dm.addListener(_tick);
+    _loadProfile();
     _check();
   }
+
+  Future<void> _loadProfile() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      if (!mounted) return;
+      setState(() {
+        _pname = p.getString('name') ?? '';
+        _pavatar = (p.getInt('avatar') ?? 0).clamp(0, kAvatars.length - 1);
+      });
+    } catch (_) {
+      // the profile card is a convenience; the update itself still works
+    }
+  }
+
+  Future<void> _editProfile() async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => const AvatarScreen(editing: true)));
+    await _loadProfile();
+  }
+
+  Widget _profileCard() => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+        decoration: cardDeco(r: 18),
+        child: Row(children: [
+          ClipOval(
+            child: Image.asset('assets/avatars/${kAvatars[_pavatar]}.png', width: 42, height: 42, fit: BoxFit.cover),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('بياناتك', style: TextStyle(color: kTx2, fontSize: 11.5, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 2),
+              Text(_pname.isEmpty ? 'من غير اسم' : _pname,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: kTx, fontSize: 15, fontWeight: FontWeight.w900)),
+            ]),
+          ),
+          TextButton(
+            key: const Key('settings_profile_edit'),
+            onPressed: _editProfile,
+            child: const Text('تغيير', style: TextStyle(color: kLime, fontWeight: FontWeight.w800)),
+          ),
+        ]),
+      );
 
   @override
   void dispose() {
@@ -327,6 +405,8 @@ class _UpdatePageState extends State<UpdatePage> {
     final rel = _rel;
     final hasUpdate = rel != null && isNewer(rel.version, kAppVersion);
     final cards = Column(children: [
+      _profileCard(),
+      const SizedBox(height: 12),
       _versionCard(),
       if (_started || s.received > 0) _progressCard(),
       if (hasUpdate || _started) _beforeCard(),
