@@ -6,6 +6,7 @@ import 'bt.dart';
 import 'avatar_picker.dart';
 import 'engine.dart';
 import 'analysis_page.dart';
+import 'analysis_summary.dart';
 import 'bakasa_game.dart';
 import 'chess_style.dart';
 import 'net_download.dart';
@@ -827,7 +828,7 @@ class _ChessPageState extends State<ChessPage> {
     setState(() => analyzing = false);
     if (!mounted) return;
     await Navigator.push(context,
-        MaterialPageRoute(builder: (_) => AnalysisPage(moves: moves, sans: sans, whiteAtBottom: true)));
+        MaterialPageRoute(builder: (_) => AnalysisSummaryPage(moves: moves, sans: sans, whiteAtBottom: true)));
   }
 
   @override

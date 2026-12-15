@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'chess.dart';
 import 'engine.dart';
+import 'avatar_picker.dart' show kAvatars;
 import 'main.dart';
 
 /// Review screen: every move with the engine's evaluation, and a board you can
@@ -12,7 +13,19 @@ class AnalysisPage extends StatefulWidget {
   final List<String> sans;
   final bool whiteAtBottom;
   final List<int?>? demoEvals;
-  const AnalysisPage({super.key, required this.moves, required this.sans, this.whiteAtBottom = true, this.demoEvals});
+  /// Evaluations the summary screen already computed, so the review opens
+  /// instantly instead of running the engine a second time.
+  final List<int?>? precomputedEvals;
+  final List<String?>? precomputedBests;
+  const AnalysisPage({
+    super.key,
+    required this.moves,
+    required this.sans,
+    this.whiteAtBottom = true,
+    this.demoEvals,
+    this.precomputedEvals,
+    this.precomputedBests,
+  });
 
   @override
   State<AnalysisPage> createState() => _AnalysisPageState();
@@ -102,12 +115,64 @@ MoveTag classify(int index, List<int?> evals, String uci, {int sacrifice = 0}) {
   return kBlunder;
 }
 
+/// Accuracy from the average centipawn loss, the same curve lichess uses.
+double accuracyFromLoss(double avgLoss) {
+  final acc = 103.1668 * math.exp(-0.04354 * avgLoss.clamp(0.0, 1000.0)) - 3.1669;
+  return acc.clamp(0.0, 100.0);
+}
+
+/// How accurately one side played, in percent.
+double accuracyFor(List<int?> evals, bool white) {
+  var total = 0.0;
+  var n = 0;
+  for (var i = 0; i + 1 < evals.length; i++) {
+    if (i.isEven != white) continue;
+    final before = evals[i];
+    final after = evals[i + 1];
+    if (before == null || after == null) continue;
+    final loss = white ? before - after : after - before;
+    total += loss.clamp(0, 1000);
+    n++;
+  }
+  if (n == 0) return 0;
+  return accuracyFromLoss(total / n);
+}
+
+/// How many of each class one side got.
+Map<String, int> countTags(List<int?> evals, List<int> sacrifices, bool white) {
+  final out = <String, int>{};
+  for (var i = 0; i + 1 < evals.length; i++) {
+    if (i.isEven != white) continue;
+    final tag = classify(i, evals, '', sacrifice: i < sacrifices.length ? sacrifices[i] : 0);
+    out[tag.label] = (out[tag.label] ?? 0) + 1;
+  }
+  return out;
+}
+
+/// How much material the mover gave up with each move, in pawns.
+List<int> materialDeltas(List<Move> moves) {
+  final out = <int>[];
+  final board = Chess();
+  var previous = [materialFor(board, true), materialFor(board, false)];
+  for (final m in moves) {
+    board.apply(m);
+    final now = [materialFor(board, true), materialFor(board, false)];
+    final white = out.length.isEven;
+    out.add(now[white ? 0 : 1] - previous[white ? 0 : 1]);
+    previous = now;
+  }
+  return out;
+}
+
 class _AnalysisPageState extends State<AnalysisPage> {
   final List<int?> evals = <int?>[]; // white pov centipawns after each ply
   final List<int?> depths = <int?>[];
+  /// The engine's favourite move in the position after each ply.
+  final List<String?> bests = <String?>[];
   /// How much material the mover gave up with each move, in pawns.
   late final List<int> sacrifices = _materialDeltas();
   int cursor = 0;
+  bool showLine = true;
 
   List<int> _materialDeltas() {
     final out = <int>[];
@@ -127,11 +192,25 @@ class _AnalysisPageState extends State<AnalysisPage> {
     super.initState();
     evals.add(0);
     depths.add(null);
+    bests.add(null);
+    final ready = widget.precomputedEvals;
+    if (ready != null) {
+      for (var i = 0; i < widget.moves.length; i++) {
+        evals.add(i + 1 < ready.length ? ready[i + 1] : null);
+        depths.add(14);
+        bests.add(widget.precomputedBests != null && i + 1 < widget.precomputedBests!.length
+            ? widget.precomputedBests![i + 1]
+            : null);
+      }
+      running = false;
+      return;
+    }
     final demo = widget.demoEvals;
     if (demo != null) {
       for (var i = 0; i < widget.moves.length; i++) {
         evals.add(i < demo.length ? demo[i] : null);
         depths.add(14);
+        bests.add(null);
       }
       running = false;
       return;
@@ -156,9 +235,11 @@ class _AnalysisPageState extends State<AnalysisPage> {
         final ev = await eng.analyse(ucis, movetimeMs: 600);
         evals.add(ev.whiteCp(board.whiteToMove));
         depths.add(ev.depth);
+        bests.add(ev.best.isEmpty ? null : ev.best);
       } catch (_) {
         evals.add(null);
         depths.add(null);
+        bests.add(null);
       }
       if (mounted) setState(() {});
     }
@@ -173,116 +254,329 @@ class _AnalysisPageState extends State<AnalysisPage> {
     return c;
   }
 
-  String _evalText(int ply) {
-    if (ply >= evals.length) return '…';
-    final v = evals[ply];
-    if (v == null) return '؟';
-    final s = (v / 100).toStringAsFixed(1);
-    final d = ply < depths.length ? depths[ply] : null;
-    return d == null ? s : '$s · d$d';
+  MoveTag? get _tag {
+    if (cursor == 0) return null;
+    return classify(cursor - 1, evals, widget.moves[cursor - 1].uci,
+        sacrifice: cursor - 1 < sacrifices.length ? sacrifices[cursor - 1] : 0);
   }
+
+  String get _evalText {
+    final v = cursor < evals.length ? evals[cursor] : null;
+    if (v == null) return '—';
+    final sign = v >= 0 ? '+' : '';
+    return '$sign${(v / 100).toStringAsFixed(1)}';
+  }
+
+  void _jumpToImportant() {
+    for (var i = cursor + 1; i <= widget.moves.length; i++) {
+      final t = classify(i - 1, evals, widget.moves[i - 1].uci,
+          sacrifice: i - 1 < sacrifices.length ? sacrifices[i - 1] : 0);
+      if (t.label == 'Mistake' || t.label == 'Blunder' || t.label == 'Miss' || t.label == 'Inaccuracy') {
+        setState(() => cursor = i);
+        return;
+      }
+    }
+    if (cursor < widget.moves.length) setState(() => cursor = widget.moves.length);
+  }
+
+  void _jumpToBest() {
+    for (var i = cursor + 1; i <= widget.moves.length; i++) {
+      final t = classify(i - 1, evals, widget.moves[i - 1].uci,
+          sacrifice: i - 1 < sacrifices.length ? sacrifices[i - 1] : 0);
+      if (t.label == 'Best' || t.label == 'Brilliant' || t.label == 'Great') {
+        setState(() => cursor = i);
+        return;
+      }
+    }
+  }
+
+  Widget _moveChip(String text, {bool current = false, MoveTag? tag}) => Container(
+        margin: const EdgeInsets.symmetric(horizontal: 5),
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+        decoration: BoxDecoration(
+          color: current ? kLime.withValues(alpha: .14) : const Color(0x14FFFFFF),
+          borderRadius: BorderRadius.circular(7),
+          border: current ? const Border(bottom: BorderSide(color: kLime, width: 2)) : null,
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (tag != null) ...[
+            Image.asset(tag.asset, width: 14, height: 14),
+            const SizedBox(width: 4),
+          ],
+          Text(text,
+              style: TextStyle(
+                  color: current ? kLime : kTx,
+                  fontSize: current ? 13.5 : 12.5,
+                  fontWeight: current ? FontWeight.w900 : FontWeight.w600)),
+        ]),
+      );
+
+  Widget _action(IconData icon, String label, VoidCallback? onTap, {bool primary = false}) => Expanded(
+        child: GestureDetector(
+          onTap: onTap,
+          child: Container(
+            margin: const EdgeInsets.symmetric(horizontal: 4),
+            padding: const EdgeInsets.symmetric(vertical: 9),
+            decoration: BoxDecoration(
+              color: primary ? kLime : const Color(0x14FFFFFF),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Column(children: [
+              Icon(icon, size: 18, color: primary ? const Color(0xFF12100F) : kTx2),
+              const SizedBox(height: 2),
+              Text(label,
+                  style: TextStyle(
+                      color: primary ? const Color(0xFF12100F) : kTx2,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800)),
+            ]),
+          ),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
     final pos = _positionAt(cursor);
-    return Scaffold(
+    final tag = _tag;
+    final white = cursor.isEven;
+    final shown = cursor < evals.length ? evals[cursor] : null;
+    final barFraction = shown == null ? 0.5 : expectedPoints(shown).clamp(0.05, 0.95);
+    final best = cursor < bests.length ? bests[cursor] : null;
+    final acc = <bool, double>{
+      true: accuracyFor(evals, true),
+      false: accuracyFor(evals, false),
+    };
+    final counts = <bool, Map<String, int>>{
+      true: countTags(evals, sacrifices, true),
+      false: countTags(evals, sacrifices, false),
+    };
+    return FitScale(
+      child: Scaffold(
       backgroundColor: kBg,
-      appBar: AppBar(
-        backgroundColor: kBg,
-        title: const Text('مراجعة المباراة', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
-        actions: [
-          if (running)
-            const Padding(
-              padding: EdgeInsets.only(right: 16),
-              child: Center(child: Text('بيحلّل…', style: TextStyle(color: kTx2, fontSize: 12))),
-            ),
-        ],
-      ),
       body: SafeArea(
-        child: LayoutBuilder(builder: (ctx, cons) {
-          final side = cons.maxWidth < cons.maxHeight - 340 ? cons.maxWidth : cons.maxHeight - 340;
-          return Column(children: [
-            if (error != null)
-              Padding(
-                padding: const EdgeInsets.all(8),
-                child: Text(error!, style: const TextStyle(color: kCoral, fontSize: 12)),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+          child: LayoutBuilder(builder: (ctx, cons) {
+            final cell = ((cons.maxWidth - 2) / 8).floorToDouble();
+            return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                GestureDetector(
+                  key: const Key('review_back'),
+                  onTap: () => Navigator.pop(context),
+                  child: const Icon(Icons.arrow_forward, color: kTx, size: 22),
+                ),
+                const SizedBox(width: 12),
+                const Text('مراجعة المباراة',
+                    style: TextStyle(color: kTx, fontSize: 17, fontWeight: FontWeight.w900)),
+                const Spacer(),
+                if (running) const Text('بيحلّل…', style: TextStyle(color: kTx2, fontSize: 11)),
+                const SizedBox(width: 8),
+                Icon(showLine ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                    color: kTx2, size: 20),
+              ]),
+              const SizedBox(height: 8),
+              Row(children: [
+                Text(_evalText, style: const TextStyle(color: kTx, fontSize: 12, fontWeight: FontWeight.w900)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(99),
+                    child: SizedBox(
+                      height: 9,
+                      child: Row(children: [
+                        Expanded(
+                          flex: (barFraction * 1000).round(),
+                          child: Container(color: white ? kTx : kTx2),
+                        ),
+                        Expanded(
+                          flex: 1000 - (barFraction * 1000).round(),
+                          child: Container(color: const Color(0x33FFFFFF)),
+                        ),
+                      ]),
+                    ),
+                  ),
+                ),
+              ]),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(11),
+                decoration: cardDeco(r: 16),
+                child: Row(children: [
+                  ClipOval(
+                    child: Image.asset('assets/avatars/${kAvatars[cursor == 0 ? 0 : 0]}.png',
+                        width: 32, height: 32, fit: BoxFit.cover),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Row(children: [
+                        if (tag != null) ...[
+                          Image.asset(tag.asset, width: 17, height: 17),
+                          const SizedBox(width: 5),
+                        ],
+                        Text(cursor == 0 ? 'بداية المباراة' : '${(cursor + 1) ~/ 2}. ${widget.sans.length >= cursor ? widget.sans[cursor - 1] : widget.moves[cursor - 1].uci}',
+                            style: const TextStyle(color: kTx, fontSize: 13.5, fontWeight: FontWeight.w900)),
+                        const SizedBox(width: 6),
+                        pill(_evalText, kLime),
+                      ]),
+                      const SizedBox(height: 2),
+                      Text(_coachLine(tag, cursor),
+                          style: const TextStyle(color: kTx2, fontSize: 11, height: 1.4)),
+                    ]),
+                  ),
+                ]),
               ),
-            Center(child: _BoardView(chess: pos, cell: (side / 8).floorToDouble(), whiteAtBottom: widget.whiteAtBottom)),
-            const SizedBox(height: 8),
-            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              IconButton(onPressed: cursor > 0 ? () => setState(() => cursor = 0) : null, icon: const Icon(Icons.first_page)),
-              IconButton(onPressed: cursor > 0 ? () => setState(() => cursor--) : null, icon: const Icon(Icons.chevron_left)),
-              Text('$cursor / ${widget.moves.length}',
-                  style: const TextStyle(color: kTx, fontWeight: FontWeight.w900, fontSize: 13)),
-              IconButton(
-                  onPressed: cursor < widget.moves.length ? () => setState(() => cursor++) : null,
-                  icon: const Icon(Icons.chevron_right)),
-              IconButton(
-                  onPressed: cursor < widget.moves.length ? () => setState(() => cursor = widget.moves.length) : null,
-                  icon: const Icon(Icons.last_page)),
-            ]),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
-              child: SizedBox(
-                height: 64,
-                child: CustomPaint(painter: _EvalGraphPainter(evals), size: Size.infinite),
+              const SizedBox(height: 8),
+              Center(
+                child: _BoardView(chess: pos, cell: cell, whiteAtBottom: widget.whiteAtBottom),
               ),
-            ),
-            Expanded(
-              child: Container(
-                margin: const EdgeInsets.fromLTRB(10, 4, 10, 10),
-                decoration: cardDeco(r: 14),
-                child: ListView.builder(
-                  itemCount: widget.moves.length,
-                  itemBuilder: (_, i) {
-                    final ply = i + 1;
-                    final selected = ply == cursor;
-                    final evalAfter = ply < evals.length ? evals[ply] : null;
-                    final tag = classify(i, evals, widget.moves[i].uci,
-                        sacrifice: i < sacrifices.length ? sacrifices[i] : 0);
-                    return InkWell(
-                      onTap: () => setState(() => cursor = ply),
-                      child: Container(
-                        color: selected ? kLime.withValues(alpha: .12) : null,
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                        child: Row(children: [
-                          SizedBox(
-                            width: 34,
-                            child: Text('${(i ~/ 2) + 1}${i.isEven ? '.' : '…'}',
-                                style: TextStyle(color: kTx2.withValues(alpha: .7), fontSize: 12)),
-                          ),
-                          Expanded(
-                            child: Text(widget.sans.length > i ? widget.sans[i] : widget.moves[i].uci,
-                                style: const TextStyle(color: kTx, fontSize: 13.5, fontWeight: FontWeight.w700)),
-                          ),
-                          SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: Semantics(
-                              label: tag.label,
-                              child: Image.asset(tag.asset, fit: BoxFit.contain),
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          SizedBox(
-                            width: 84,
-                            child: Text(_evalText(ply),
-                                textAlign: TextAlign.right,
-                                style: TextStyle(
-                                    color: evalAfter == null ? kTx2 : (evalAfter >= 0 ? kTx : kCoral),
-                                    fontSize: 12.5,
-                                    fontFeatures: const [FontFeature.tabularFigures()])),
-                          ),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1D1B1A),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: kLine),
+                ),
+                child: Row(children: [
+                  IconButton(
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                    onPressed: cursor > 0 ? () => setState(() => cursor--) : null,
+                    icon: const Icon(Icons.chevron_left, color: kTx2, size: 20),
+                  ),
+                  Expanded(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        for (var i = math.max(0, cursor - 3);
+                            i <= math.min(widget.moves.length - 1, cursor + 1);
+                            i++)
+                          _moveChip('${(i + 2) ~/ 2}. ${widget.sans[i]}',
+                              current: i == cursor - 1,
+                              tag: i == cursor - 1 ? tag : null),
+                      ]),
+                    ),
+                  ),
+                  IconButton(
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                    onPressed: cursor < widget.moves.length ? () => setState(() => cursor++) : null,
+                    icon: const Icon(Icons.chevron_right, color: kTx2, size: 20),
+                  ),
+                ]),
+              ),
+              const SizedBox(height: 8),
+              Expanded(
+                child: SingleChildScrollView(
+                  child: Column(children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                      decoration: cardDeco(r: 16),
+                      child: Column(children: [
+                        Row(children: [
+                          const Text('الدقة', style: TextStyle(color: kTx2, fontSize: 11)),
+                          const Spacer(),
+                          Text(acc[true]!.toStringAsFixed(1),
+                              style: const TextStyle(color: kLime, fontSize: 15, fontWeight: FontWeight.w900)),
+                          const SizedBox(width: 10),
+                          Text(acc[false]!.toStringAsFixed(1),
+                              style: const TextStyle(color: kCoral, fontSize: 15, fontWeight: FontWeight.w900)),
+                        ]),
+                        const SizedBox(height: 7),
+                        Row(children: [
+                          _count('أفضل', counts, 'Best', kBest),
+                          _count('ممتاز', counts, 'Excellent', kExcellent),
+                          _count('جيد', counts, 'Good', kGood),
+                          _count('خطأ', counts, 'Mistake', kMistake),
+                          _count('فادح', counts, 'Blunder', kBlunder),
+                        ]),
+                      ]),
+                    ),
+                    if (showLine) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.all(11),
+                        decoration: cardDeco(r: 16),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Row(children: [
+                            const Text('أفضل خط',
+                                style: TextStyle(color: kTx, fontSize: 12.5, fontWeight: FontWeight.w800)),
+                            const Spacer(),
+                            if (cursor < depths.length && depths[cursor] != null)
+                              pill('عمق ${depths[cursor]}', kTx2),
+                          ]),
+                          const SizedBox(height: 7),
+                          Row(children: [
+                            if (best != null)
+                              Text(best, style: const TextStyle(color: kTx, fontSize: 12.5))
+                            else
+                              const Text('مفيش خط محسوب',
+                                  style: TextStyle(color: kTx2, fontSize: 12)),
+                            const SizedBox(width: 8),
+                            pill(_evalText, kLime),
+                          ]),
                         ]),
                       ),
-                    );
-                  },
+                    ],
+                  ]),
                 ),
               ),
-            ),
-          ]);
-        }),
+              Row(children: [
+                _action(Icons.visibility_outlined, 'عرض',
+                    () => setState(() => showLine = !showLine)),
+                _action(Icons.star_border_rounded, 'أفضل نقلة', _jumpToBest),
+                _action(Icons.replay_rounded, 'إعادة', () => setState(() => cursor = 0)),
+                _action(Icons.chevron_left, 'التالي', _jumpToImportant, primary: true),
+              ]),
+            ]);
+          }),
+        ),
       ),
+    ));
+  }
+
+  String _coachLine(MoveTag? tag, int at) {
+    if (at == 0) return 'اضغط «التالي» عشان تروح على أول نقلة مهمة.';
+    switch (tag?.label) {
+      case 'Book':
+        return 'نقلة من كتب الافتتاحيات.';
+      case 'Best':
+        return 'أفضل نقلة في الوضع.';
+      case 'Excellent':
+        return 'قريبة جدًا من الأفضل.';
+      case 'Good':
+        return 'نقلة معقولة ومش خسرت حاجة.';
+      case 'Great':
+        return 'نقلة غيّرت مسار المباراة.';
+      case 'Brilliant':
+        return 'تضحية سليمة والمكسب بتاعها واضح.';
+      case 'Inaccuracy':
+        return 'نقلة ضعيفة شوية — كان فيه أحسن.';
+      case 'Mistake':
+        return 'غلطة بتوحّل الوضع عليك.';
+      case 'Miss':
+        return 'فاتتك فرصة كانت هتكسبك.';
+      case 'Blunder':
+        return 'غلطة كبيرة — بتخسر مادة أو المباراة.';
+      default:
+        return '';
+    }
+  }
+
+  Widget _count(String label, Map<bool, Map<String, int>> counts, String key, MoveTag tag) {
+    final w = counts[true]![key] ?? 0;
+    final b = counts[false]![key] ?? 0;
+    return Expanded(
+      child: Column(children: [
+        Text(label, style: const TextStyle(color: kTx2, fontSize: 9)),
+        const SizedBox(height: 3),
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Image.asset(tag.asset, width: 15, height: 15),
+          const SizedBox(width: 3),
+          Text('$w/$b', style: const TextStyle(color: kTx, fontSize: 12, fontWeight: FontWeight.w800)),
+        ]),
+      ]),
     );
   }
 }
@@ -386,4 +680,20 @@ class _EvalGraphPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _EvalGraphPainter old) => old.evals.length != evals.length;
+}
+
+/// Keeps a page fully visible on small screens: below 780dp tall (or 340dp
+/// wide) the whole page is scaled down instead of clipping or overflowing.
+class FitScale extends StatelessWidget {
+  final Widget child;
+  const FitScale({super.key, required this.child});
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (c, cons) {
+        if (cons.maxHeight >= 780 && cons.maxWidth >= 340) return child;
+        return FittedBox(
+          fit: BoxFit.contain,
+          alignment: Alignment.topCenter,
+          child: SizedBox(width: 360, height: 800, child: child),
+        );
+      });
 }
