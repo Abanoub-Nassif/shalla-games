@@ -77,8 +77,122 @@ class DownloadManager extends ChangeNotifier {
   DownloadState state = const DownloadState();
   Future<bool>? _running;
   HttpClient? _client;
+  Timer? _poll;
 
   bool get busy => _running != null;
+
+  static const _ch = MethodChannel('shalla/bt');
+
+  /// Downloads the update APK through the Android foreground service, so it
+  /// keeps going while the app is in the background, the screen is off, or the
+  /// app was closed. The service posts its progress to a notification and
+  /// writes it down, and this polls it into [state].
+  Future<bool> downloadApk(Uri url, File target, {int expectBytes = 0}) async {
+    final cur = _running;
+    if (cur != null) return cur;
+    final fut = _downloadApk(url, target, expectBytes);
+    _running = fut;
+    notifyListeners();
+    fut.whenComplete(() {
+      _running = null;
+      notifyListeners();
+    });
+    return fut;
+  }
+
+  Future<bool> _downloadApk(Uri url, File target, int expectBytes) async {
+    try {
+      await _ch.invokeMethod('requestNotifications');
+      state = DownloadState(total: expectBytes);
+      notifyListeners();
+      await _ch.invokeMethod('startDownload', {'url': url.toString(), 'path': target.path});
+    } catch (e) {
+      state = DownloadState(error: '$e');
+      notifyListeners();
+      return false;
+    }
+    final done = Completer<bool>();
+    void finish(bool ok) {
+      _poll?.cancel();
+      _poll = null;
+      if (!done.isCompleted) done.complete(ok);
+    }
+
+    _poll?.cancel();
+    _poll = Timer.periodic(const Duration(milliseconds: 600), (t) async {
+      final m = await _stateFromService();
+      if (m == null) return;
+      final s = DownloadState(
+        received: m.received,
+        total: m.total > 0 ? m.total : expectBytes,
+        done: m.done,
+        error: m.error,
+        bytesPerSecond: m.bps,
+      );
+      state = s;
+      notifyListeners();
+      if (s.done) finish(true);
+      if (s.error != null) finish(false);
+    });
+    return done.future;
+  }
+
+  /// Picks up a download the service is already running, so opening the app
+  /// again shows the real progress instead of starting over.
+  Future<bool> attachIfRunning() async {
+    final m = await _stateFromService();
+    if (m == null) return false;
+    if (m.done) {
+      // it finished while the app was closed: show it as ready to install
+      state = DownloadState(received: m.received, total: m.total, done: true);
+      notifyListeners();
+      return true;
+    }
+    if (!m.running) {
+      if (m.error != null) {
+        state = DownloadState(error: m.error);
+        notifyListeners();
+      }
+      return false;
+    }
+    state = DownloadState(received: m.received, total: m.total, bytesPerSecond: m.bps);
+    notifyListeners();
+    _poll?.cancel();
+    _poll = Timer.periodic(const Duration(milliseconds: 600), (t) async {
+      final n = await _stateFromService();
+      if (n == null) return;
+      state = DownloadState(
+        received: n.received,
+        total: n.total,
+        done: n.done,
+        error: n.error,
+        bytesPerSecond: n.bps,
+      );
+      notifyListeners();
+      if (n.done || n.error != null || !n.running) {
+        t.cancel();
+        _poll = null;
+      }
+    });
+    return true;
+  }
+
+  Future<_NativeState?> _stateFromService() async {
+    try {
+      final m = await _ch.invokeMapMethod<String, dynamic>('downloadState');
+      if (m == null) return null;
+      return _NativeState(
+        running: m['running'] == true,
+        received: (m['received'] as num?)?.toInt() ?? 0,
+        total: (m['total'] as num?)?.toInt() ?? 0,
+        done: m['done'] == true,
+        error: m['error'] as String?,
+        bps: (m['bps'] as num?)?.toDouble() ?? 0,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
 
   Future<bool> download(Uri url, File target, {int expectBytes = 0}) {
     final cur = _running;
@@ -161,4 +275,22 @@ String fmtBytes(int b) {
   if (b >= 1024 * 1024) return '${(b / (1024 * 1024)).toStringAsFixed(1)} ميجا';
   if (b >= 1024) return '${(b / 1024).toStringAsFixed(0)} كيلو';
   return '$b بايت';
+}
+
+/// What the Android download service last wrote down.
+class _NativeState {
+  final bool running;
+  final int received;
+  final int total;
+  final bool done;
+  final String? error;
+  final double bps;
+  const _NativeState({
+    required this.running,
+    required this.received,
+    required this.total,
+    required this.done,
+    this.error,
+    this.bps = 0,
+  });
 }

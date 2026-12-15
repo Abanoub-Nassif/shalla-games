@@ -36,9 +36,10 @@ bool isNewer(String remote, String current) => versionCode(remote) > versionCode
 /// dies on the first launch, which is exactly the bug v1.3.3 fixes.
 Future<bool> deviceIs64Bit() async {
   try {
-    final abis = await const MethodChannel('shalla/bt').invokeMethod<List<dynamic>>('supportedAbis');
-    if (abis == null) return false;
-    return abis.any((a) => '$a'.contains('64'));
+    // The bitness this app is running as, not what the chip could do: the
+    // update has to keep running exactly the way the app runs now.
+    final v = await const MethodChannel('shalla/bt').invokeMethod<bool>('is64Bit');
+    return v ?? false;
   } catch (_) {
     return false;
   }
@@ -164,7 +165,21 @@ class _UpdatePageState extends State<UpdatePage> {
     super.initState();
     _dm.addListener(_tick);
     _loadProfile();
+    _resumeRunningDownload();
     _check();
+  }
+
+  /// If the service is still downloading, show its progress instead of
+  /// pretending nothing is happening.
+  Future<void> _resumeRunningDownload() async {
+    final running = await _dm.attachIfRunning();
+    if (!mounted) return;
+    if (running) {
+      setState(() {
+        _started = true;
+        _installMsg = _dm.state.done ? null : 'التحميل شغال في الخلفية';
+      });
+    }
   }
 
   Future<void> _loadProfile() async {
@@ -240,16 +255,11 @@ class _UpdatePageState extends State<UpdatePage> {
       _installMsg = null;
     });
     final target = await updateTarget();
-    final ok = await _dm.download(Uri.parse(rel.apkUrl), target);
+    // Runs in an Android foreground service: the download keeps going when the
+    // app is in the background or closed, with a progress notification.
+    await _dm.downloadApk(Uri.parse(rel.apkUrl), target, expectBytes: rel.size);
     if (!mounted) return;
-    if (ok) {
-      try {
-        await const MethodChannel('shalla/bt').invokeMethod('notify', {
-          'title': 'الشلة جيمز',
-          'body': 'التحديث نزل خلاص، دوس تثبيت',
-        });
-      } catch (_) {}
-    }
+    if (_dm.state.done) setState(() {});
   }
 
   Future<void> _install() async {
@@ -434,28 +444,26 @@ class _UpdatePageState extends State<UpdatePage> {
       backgroundColor: kBg,
       appBar: AppBar(backgroundColor: kBg, title: const Text('التحديثات')),
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-          child: LayoutBuilder(builder: (ctx, cons) {
-            final tall = cons.maxHeight >= 620;
-            if (!tall) {
-              return Column(children: [
-                Expanded(
-                  child: SingleChildScrollView(
-                    child: Column(children: [cards, const SizedBox(height: 12), _stepsCard()]),
-                  ),
-                ),
-                action,
-              ]);
-            }
-            return Column(children: [
-              cards,
-              const SizedBox(height: 12),
-              Expanded(child: _stepsCard()),
-              action,
-            ]);
-          }),
-        ),
+        // The whole page scrolls above a fixed action bar. Before this the tall
+        // layout squeezed the steps card into the leftover space, so on a phone
+        // with the profile card, the release notes and the progress card the
+        // steps ran under the button and the texts drew on top of each other.
+        child: Column(children: [
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              child: Column(children: [
+                cards,
+                const SizedBox(height: 12),
+                _stepsCard(),
+              ]),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: action,
+          ),
+        ]),
       ),
     );
   }

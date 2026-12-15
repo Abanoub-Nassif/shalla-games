@@ -43,6 +43,46 @@ class MainActivity : FlutterActivity() {
                     }
                     "nativeLibDir" -> result.success(applicationInfo.nativeLibraryDir)
                     "supportedAbis" -> result.success(Build.SUPPORTED_64_BIT_ABIS.toList())
+                    // The ABI this app is actually running as: the update must
+                    // match it, not what the chip could theoretically do.
+                    "is64Bit" -> result.success(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) android.os.Process.is64Bit() else false)
+                    "requestNotifications" -> {
+                        try {
+                            if (Build.VERSION.SDK_INT >= 33 &&
+                                checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED
+                            ) {
+                                requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 42)
+                            }
+                            result.success(true)
+                        } catch (e: Throwable) { result.error("notif", e.message, null) }
+                    }
+                    "startDownload" -> {
+                        try {
+                            val url = call.argument<String>("url") ?: ""
+                            val path = call.argument<String>("path") ?: ""
+                            if (url.isEmpty() || path.isEmpty()) {
+                                result.error("download", "missing url or path", null)
+                            } else {
+                                val i = Intent(this, UpdateService::class.java).apply {
+                                    putExtra("url", url)
+                                    putExtra("path", path)
+                                }
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                    startForegroundService(i)
+                                } else {
+                                    startService(i)
+                                }
+                                result.success(true)
+                            }
+                        } catch (e: Throwable) { result.error("download", e.message, null) }
+                    }
+                    "downloadState" -> result.success(UpdateService.stateOf(this))
+                    "cancelDownload" -> {
+                        try {
+                            stopService(Intent(this, UpdateService::class.java))
+                            result.success(true)
+                        } catch (e: Throwable) { result.error("cancel", e.message, null) }
+                    }
                     "canInstall" -> {
                         val ok = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
                             packageManager.canRequestPackageInstalls() else true

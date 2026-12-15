@@ -59,6 +59,38 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
   });
 
+
+  testWidgets('the steps card is never covered by the update button', (tester) async {
+    SharedPreferences.setMockInitialValues({'name': 'بيبو', 'avatar': 2});
+    await tester.runAsync(() => loadAllFonts());
+    // a short phone: the layout that used to squeeze the steps card
+    tester.view.physicalSize = const Size(720, 1280);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData(fontFamily: 'Tajawal', brightness: Brightness.dark),
+      home: const UpdatePage(
+        demoRelease: ReleaseInfo(
+          tag: 'v9.9.9',
+          notes: 'سطر أول في ملاحظات الإصدار\nسطر تاني\nسطر تالت',
+          apkUrl: 'https://example.com/app.apk',
+          size: 22956109,
+        ),
+      ),
+    ));
+    await tester.pump(const Duration(milliseconds: 300));
+    // no RenderFlex overflow means nothing was drawn on top of anything else
+    expect(tester.takeException(), isNull);
+    final steps = find.text('خطوات التحديث');
+    expect(steps, findsOneWidget);
+    await tester.scrollUntilVisible(find.text('افتح اللعبة'), 120, scrollable: find.byType(Scrollable).first);
+    await tester.pump(const Duration(milliseconds: 100));
+    final btn = tester.getRect(find.byType(InkWell).last);
+    final lastStep = tester.getRect(find.text('افتح اللعبة'));
+    // the last step sits fully above the button
+    expect(lastStep.bottom, lessThanOrEqualTo(btn.top + 0.5));
+  });
+
   testWidgets('no update shows the current version', (tester) async {
     await tester.pumpWidget(MaterialApp(
       theme: ThemeData(fontFamily: 'Tajawal', brightness: Brightness.dark),
