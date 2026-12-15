@@ -164,6 +164,24 @@ List<int> materialDeltas(List<Move> moves) {
   return out;
 }
 
+/// The SAN name of a UCI move played from the position after [plies] moves.
+/// The engine talks in coordinates (g8f6); the screen must say Nf6.
+String sanFromUci(List<Move> moves, int plies, String uci) {
+  if (uci.length < 4) return uci;
+  final board = Chess();
+  for (var i = 0; i < plies && i < moves.length; i++) {
+    board.applyRaw(moves[i]);
+  }
+  final from = fromAlgebraic(uci.substring(0, 2));
+  final to = fromAlgebraic(uci.substring(2, 4));
+  if (from < 0 || to < 0) return uci;
+  final piece = board.b[from] | 32;
+  final castle = piece == 'k'.codeUnitAt(0) && (to - from).abs() == 2;
+  final ep = piece == 'p'.codeUnitAt(0) && board.b[to] == 0 && (from % 8) != (to % 8);
+  final promo = uci.length > 4 ? uci[4].toUpperCase().codeUnitAt(0) : 0;
+  return board.sanFor(Move(from, to, promo: promo, ep: ep, castle: castle));
+}
+
 class _AnalysisPageState extends State<AnalysisPage> {
   final List<int?> evals = <int?>[]; // white pov centipawns after each ply
   final List<int?> depths = <int?>[];
@@ -509,7 +527,8 @@ class _AnalysisPageState extends State<AnalysisPage> {
                           const SizedBox(height: 7),
                           Row(children: [
                             if (best != null)
-                              Text(best, style: const TextStyle(color: kTx, fontSize: 12.5))
+                              Text(sanFromUci(widget.moves, cursor, best),
+                                  style: const TextStyle(color: kTx, fontSize: 12.5))
                             else
                               const Text('مفيش خط محسوب',
                                   style: TextStyle(color: kTx2, fontSize: 12)),
