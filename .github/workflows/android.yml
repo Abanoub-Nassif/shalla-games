@@ -91,7 +91,21 @@ jobs:
           flutter pub get
           flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64
           ls -l build/app/outputs/flutter-apk/
+      - name: Name the two builds
+        run: |
+          set -e
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk "ShallaGames-v1.3.3-armv7.apk"
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "ShallaGames-v1.3.3-arm64.apk"
+          ls -l ShallaGames-v1.3.3-*.apk
+          sha256sum ShallaGames-v1.3.3-*.apk
+      - name: Keep the APKs even if a later check fails
+        uses: actions/upload-artifact@v4
+        with:
+          name: shalla-games-v1.3.3
+          path: ShallaGames-v1.3.3-*.apk
+          retention-days: 7
       - name: Every APK carries its own engine, and the 64-bit one is 16 KB page friendly
+        working-directory: build/app/outputs/flutter-apk
         run: |
           set -e
           python3 - <<'PY'
@@ -128,13 +142,6 @@ jobs:
               print('\n'.join(bad))
               sys.exit(1)
           PY
-      - name: Name the two builds
-        run: |
-          set -e
-          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk "ShallaGames-v1.3.3-armv7.apk"
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "ShallaGames-v1.3.3-arm64.apk"
-          ls -l ShallaGames-v1.3.3-*.apk
-          sha256sum ShallaGames-v1.3.3-*.apk
       - name: Release
         uses: softprops/action-gh-release@v2
         with:
