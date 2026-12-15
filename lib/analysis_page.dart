@@ -671,7 +671,7 @@ class _AnalysisPageState extends State<AnalysisPage> {
         body: SafeArea(
           child: Column(children: [
             _topBar(),
-            const SizedBox(height: 6),
+            const Spacer(),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: _coachCard(tag, moveText),
@@ -687,7 +687,7 @@ class _AnalysisPageState extends State<AnalysisPage> {
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: _moveStrip(tag),
             ),
-            const Spacer(),
+            const SizedBox(height: 4),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: _bottomBar(tag),
