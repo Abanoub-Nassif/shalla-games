@@ -21,8 +21,8 @@ jobs:
         with:
           flutter-version: '3.50.3'
           channel: stable
-      # Both ABIs: a 64-bit phone that is handed an APK with no arm64 engine
-      # installs it and then dies on the first launch.
+      # Both ABIs: a 64-bit phone handed an APK with no arm64 engine installs it
+      # and then dies on the first launch.
       - name: Build Stockfish (armv7 + arm64, evaluation network kept out of the APK)
         run: |
           set -e
@@ -88,45 +88,57 @@ jobs:
           SHALLA_KS_ALIAS: ${{ secrets.SHALLA_KS_ALIAS }}
           SHALLA_KS_PASS: ${{ secrets.SHALLA_KS_PASS }}
         run: |
+          set -e
           flutter pub get
+          # one file that works on every phone (and can be shared), plus the two
+          # single-ABI builds for anyone who wants the smaller download
+          flutter build apk --release --target-platform android-arm,android-arm64
           flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64
           ls -l build/app/outputs/flutter-apk/
-      - name: Name the two builds
+      - name: Name the builds
         run: |
           set -e
+          cp build/app/outputs/flutter-apk/app-release.apk "ShallaGames-v1.3.4-universal.apk"
           cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk "ShallaGames-v1.3.4-armv7.apk"
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "ShallaGames-v1.3.4-arm64.apk"
-          ls -l ShallaGames-v1.3.3-*.apk
-          sha256sum ShallaGames-v1.3.3-*.apk
+          ls -l ShallaGames-v1.3.4-*.apk
+          sha256sum ShallaGames-v1.3.4-*.apk
       - name: Keep the APKs even if a later check fails
         uses: actions/upload-artifact@v4
         with:
           name: shalla-games-v1.3.4
-          path: ShallaGames-v1.3.3-*.apk
+          path: ShallaGames-v1.3.4-*.apk
           retention-days: 7
-      - name: Every APK carries its own engine, and the 64-bit one is 16 KB page friendly
+      - name: Every APK carries its own engine, and the 64-bit code is 16 KB page friendly
         working-directory: build/app/outputs/flutter-apk
         run: |
           set -e
           python3 - <<'PY'
-          import glob, struct, zipfile, sys
-          need = {'app-armeabi-v7a-release.apk': 'lib/armeabi-v7a', 'app-arm64-v8a-release.apk': 'lib/arm64-v8a'}
+          import struct, sys, zipfile
+
+          need = {
+              'app-release.apk': ['armeabi-v7a', 'arm64-v8a'],
+              'app-armeabi-v7a-release.apk': ['armeabi-v7a'],
+              'app-arm64-v8a-release.apk': ['arm64-v8a'],
+          }
+          libs = ('libflutter.so', 'libapp.so', 'libstockfish.so')
           bad = []
-          for apk, abi in need.items():
+          for apk, abis in need.items():
               z = zipfile.ZipFile(apk)
               names = z.namelist()
-              for lib in ('libflutter.so', 'libapp.so', 'libstockfish.so'):
-                  want = f'{abi}/{lib}'
-                  if want not in names:
-                      bad.append(f'{apk}: missing {want}')
-              others = sorted({n.split('/')[1] for n in names if n.startswith('lib/') and n.count('/') > 1})
-              if others != [abi.split('/')[1]]:
-                  bad.append(f'{apk}: ships extra ABI folders {others}')
-              print(apk, 'abis', others, 'size', sum(1 for _ in names))
-              # 16 KB page size check on the 64-bit native code
-              if abi.endswith('arm64-v8a'):
-                  for lib in ('libflutter.so', 'libapp.so', 'libstockfish.so'):
-                      data = z.read(f'{abi}/{lib}')
+              found = sorted({n.split('/')[1] for n in names if n.startswith('lib/') and n.count('/') > 1})
+              if found != sorted(abis):
+                  bad.append(f'{apk}: ships ABIs {found}, expected {sorted(abis)}')
+              for abi in abis:
+                  for lib in libs:
+                      if f'lib/{abi}/{lib}' not in names:
+                          bad.append(f'{apk}: missing lib/{abi}/{lib}')
+              print(apk, 'abis', found)
+              for abi in abis:
+                  if abi != 'arm64-v8a':
+                      continue
+                  for lib in libs:
+                      data = z.read(f'lib/{abi}/{lib}')
                       is64 = data[4] == 2
                       if is64:
                           phoff, = struct.unpack_from('<Q', data, 0x20)
@@ -135,15 +147,15 @@ jobs:
                           phoff, = struct.unpack_from('<I', data, 0x1C)
                           phentsize, phnum = struct.unpack_from('<HH', data, 0x2A)
                       aligns = []
-                      for i in range(phnum):
-                          p = phoff + i * phentsize
-                          p_type, = struct.unpack_from('<I', data, p)
-                          p_align, = struct.unpack_from('<Q', data, p + 0x30) if is64 else struct.unpack_from('<I', data, p + 0x1C)
+                      for k in range(phnum):
+                          q = phoff + k * phentsize
+                          p_type, = struct.unpack_from('<I', data, q)
+                          p_align, = struct.unpack_from('<Q', data, q + 0x30) if is64 else struct.unpack_from('<I', data, q + 0x1C)
                           if p_type == 1:
                               aligns.append(p_align)
-                      print(f'  {lib}: LOAD align {[hex(a) for a in aligns]}')
+                      print('  %s/%s: LOAD align %s' % (abi, lib, [hex(a) for a in aligns]))
                       if not aligns or min(aligns) < 0x4000:
-                          bad.append(f'{apk}: {lib} is not 16 KB aligned ({hex(min(aligns))})')
+                          bad.append(f'{apk}: lib/{abi}/{lib} is not 16 KB aligned')
           if bad:
               print('\n'.join(bad))
               sys.exit(1)
@@ -152,11 +164,14 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.3.4
-          name: "v1.3.4 — شاشة التحديث اتصلحت + التحميل بيكمل في الخلفية"
+          name: "v1.3.4 — شاشة التحديث اتصلحت + تحميل بيكمل في الخلفية + ملف واحد لكل الأجهزة"
           body: |
-            شاشة التحديث: قايمة «خطوات التحديث» بقت بتscroll فوق زرار التحديث، فمفيش سطر مستخبي ولا نصوص متراكبة.
-            التحميل بقى شغال كـforeground service: بيكمل لو خرجت من التطبيق أو قفلت الشاشة، وإشعار التقدم بيفضل ظاهر. ولما ترجع للتطبيق بتلاقي النسبة الحقيقية.
-            التحديث بينزّل النسخة اللي تناسب التطبيق اللي عندك بالظبط (32-بت ولا 64-بت).
+            شاشة التحديث: القايمة بتscroll فوق الزرار، مفيش سطر مستخبي ولا نصوص متراكبة.
+            التحميل بقى foreground service: بيكمّل لو خرجت من التطبيق أو قفلت الشاشة أو التطبيق اتقفل، والإشعار بيفضل ظاهر، ولما ترجع بتلاقي النسبة الحقيقية مكمّلة.
+            التثبيت: لو فشل (مساحة مثلًا) الملف بيفضل محفوظ وزرار التثبيت بيفضل شغال — مش هينزل تاني.
+            قبل التحميل بيتأكد من المساحة الفاضية ويقول بدري لو مش كفاية.
+            ملف واحد بيشتغل على أي موبايل: universal فيه 32-بت و64-بت مع بعض، وينفع تتبعت لأي حد.
           files: |
+            ShallaGames-v1.3.4-universal.apk
             ShallaGames-v1.3.4-armv7.apk
             ShallaGames-v1.3.4-arm64.apk

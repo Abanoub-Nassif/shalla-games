@@ -77,6 +77,19 @@ class MainActivity : FlutterActivity() {
                         } catch (e: Throwable) { result.error("download", e.message, null) }
                     }
                     "downloadState" -> result.success(UpdateService.stateOf(this))
+                    // Free space on the data partition: the APK has to fit and
+                    // still leave room for the installer to unpack it.
+                    "freeBytes" -> {
+                        try { result.success(filesDir.usableSpace) }
+                        catch (e: Throwable) { result.success(null) }
+                    }
+                    "openUrl" -> {
+                        try {
+                            val u = call.argument<String>("url") ?: ""
+                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u)))
+                            result.success(true)
+                        } catch (e: Throwable) { result.error("url", e.message, null) }
+                    }
                     "cancelDownload" -> {
                         try {
                             stopService(Intent(this, UpdateService::class.java))

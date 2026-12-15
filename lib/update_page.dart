@@ -49,17 +49,21 @@ Future<bool> deviceIs64Bit() async {
 /// one unsuffixed APK, and that still counts as a match.
 Map<dynamic, dynamic>? pickApkAsset(List<dynamic> assets, bool is64) {
   Map<dynamic, dynamic>? unsuffixed;
+  Map<dynamic, dynamic>? exact;
   for (final a in assets) {
     if (a is! Map) continue;
     final name = '${a['name'] ?? ''}'.toLowerCase();
     if (!name.endsWith('.apk')) continue;
+    // The build with both ABIs works on every phone and can be shared as one
+    // file, so it is the one the app downloads.
+    if (name.contains('universal')) return a;
     final arm64 = name.contains('arm64') || name.contains('aarch64');
     final arm32 = name.contains('armv7') || name.contains('armeabi');
-    if (is64 && arm64) return a;
-    if (!is64 && arm32) return a;
+    if (is64 && arm64) exact ??= a;
+    if (!is64 && arm32) exact ??= a;
     if (!arm64 && !arm32) unsuffixed ??= a;
   }
-  return unsuffixed;
+  return exact ?? unsuffixed;
 }
 
 /// Reads the newest published release with an APK attached.
@@ -159,6 +163,11 @@ class _UpdatePageState extends State<UpdatePage> {
   String? _installMsg;
   String _pname = '';
   int _pavatar = 0;
+  /// A finished download that is still on disk. Kept in prefs so a failed
+  /// install (out of space, cancelled) can be retried without downloading the
+  /// whole APK again.
+  bool _ready = false;
+  String? _readyTag;
 
   @override
   void initState() {
@@ -166,11 +175,51 @@ class _UpdatePageState extends State<UpdatePage> {
     _dm.addListener(_tick);
     _loadProfile();
     _resumeRunningDownload();
+    _loadReady();
     _check();
   }
 
   /// If the service is still downloading, show its progress instead of
   /// pretending nothing is happening.
+  Future<void> _rememberReady(String tag, File file) async {
+    final p = await SharedPreferences.getInstance();
+    await p.setString('updateReadyTag', tag);
+    await p.setString('updateReadyPath', file.path);
+    await p.setInt('updateReadyBytes', await file.length());
+    if (!mounted) return;
+    setState(() {
+      _ready = true;
+      _readyTag = tag;
+    });
+  }
+
+  /// Picks up an APK that is already downloaded, even if the app was closed
+  /// after the installer failed.
+  Future<void> _loadReady() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      final tag = p.getString('updateReadyTag');
+      final path = p.getString('updateReadyPath');
+      if (tag == null || path == null) return;
+      final f = File(path);
+      if (!await f.exists()) return;
+      final len = await f.length();
+      if (len < 1000000) return;
+      if (!isNewer(tag, kAppVersion)) return;
+      if (!mounted) return;
+      setState(() {
+        _ready = true;
+        _readyTag = tag;
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _openReleasePage() async {
+    try {
+      await const MethodChannel('shalla/bt').invokeMethod('openUrl', {'url': '$kRepoApi/releases/latest'});
+    } catch (_) {}
+  }
+
   Future<void> _resumeRunningDownload() async {
     final running = await _dm.attachIfRunning();
     if (!mounted) return;
@@ -247,9 +296,25 @@ class _UpdatePageState extends State<UpdatePage> {
     if (widget.autoStart && r != null && isNewer(r.version, kAppVersion)) await _start();
   }
 
+  Future<int?> _freeBytes() async {
+    try {
+      return await const MethodChannel('shalla/bt').invokeMethod<int>('freeBytes');
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _start() async {
     final rel = _rel;
     if (rel == null) return;
+    final free = await _freeBytes();
+    final need = rel.size + 60 * 1024 * 1024;
+    if (free != null && free > 0 && free < need) {
+      setState(() => _installMsg =
+          'المساحة مش كفاية. التحديث محتاج ${fmtBytes(rel.size)} وكمان مساحة للتثبيت. '
+          'فضّي ${fmtBytes(need - free)} وجرّب تاني.');
+      return;
+    }
     setState(() {
       _started = true;
       _installMsg = null;
@@ -259,7 +324,11 @@ class _UpdatePageState extends State<UpdatePage> {
     // app is in the background or closed, with a progress notification.
     await _dm.downloadApk(Uri.parse(rel.apkUrl), target, expectBytes: rel.size);
     if (!mounted) return;
-    if (_dm.state.done) setState(() {});
+    if (_dm.state.done) {
+      await _rememberReady(rel.version, target);
+      if (!mounted) return;
+      setState(() {});
+    }
   }
 
   Future<void> _install() async {
@@ -274,7 +343,8 @@ class _UpdatePageState extends State<UpdatePage> {
       await const MethodChannel('shalla/bt').invokeMethod('installApk', {'path': target.path});
       setState(() {
         _installed = true;
-        _installMsg = 'لو المثبّت سألك، دوس تثبيت';
+        _installMsg = 'لو المثبّت قال «لم يتم التثبيت» (مساحة مثلًا)، فضّي شوية ودوس تثبيت تاني — '
+            'الملف محفوظ ومش هينزل من الأول.';
       });
     } catch (e) {
       setState(() => _installMsg = 'مقدرتش أفتح المثبّت: $e');
@@ -427,11 +497,11 @@ class _UpdatePageState extends State<UpdatePage> {
         ),
     ]);
     final Widget action;
-    if (hasUpdate && !s.done) {
+    if (_ready || s.done) {
+      action = bigButton('تثبيت', onTap: _install);
+    } else if (hasUpdate && !s.done) {
       action = bigButton(_started ? 'بننزّل… ${s.percent}%' : 'حدّث (${fmtBytes(rel.size)})',
           onTap: _started ? null : _start);
-    } else if (s.done) {
-      action = bigButton(_installed ? 'اتفتح المثبّت' : 'تثبيت', onTap: _installed ? null : _install);
     } else if (rel == null) {
       action = bigButton('جرّب تاني', onTap: () {
         setState(() => _loading = true);
@@ -461,7 +531,16 @@ class _UpdatePageState extends State<UpdatePage> {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: action,
+            child: Column(children: [
+              action,
+              if (_ready)
+                TextButton(
+                  key: const Key('other_build_link'),
+                  onPressed: _openReleasePage,
+                  child: const Text('مش راضي يتثبت؟ نزّل النسخة التانية',
+                      style: TextStyle(color: kTx2, fontSize: 11.5)),
+                ),
+            ]),
           ),
         ]),
       ),
