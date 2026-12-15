@@ -92,23 +92,73 @@ jobs:
           flutter pub get
           # one file that works on every phone (and can be shared), plus the two
           # single-ABI builds for anyone who wants the smaller download
-          flutter build apk --release --target-platform android-arm,android-arm64
-          flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64
+          # force-version-code-ignoring-abi keeps one versionCode for every
+          # APK: Flutter adds +1000/+2000 per ABI to split builds, which made a
+          # newer armv7 build look like a downgrade of an older arm64 one and
+          # Android refused to install it.
+          flutter build apk --release --target-platform android-arm,android-arm64 \
+            -Pforce-version-code-ignoring-abi=true
+          flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64 \
+            -Pforce-version-code-ignoring-abi=true
           ls -l build/app/outputs/flutter-apk/
       - name: Name the builds
         run: |
           set -e
-          cp build/app/outputs/flutter-apk/app-release.apk "ShallaGames-v1.3.4-universal.apk"
-          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk "ShallaGames-v1.3.4-armv7.apk"
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "ShallaGames-v1.3.4-arm64.apk"
-          ls -l ShallaGames-v1.3.4-*.apk
-          sha256sum ShallaGames-v1.3.4-*.apk
+          cp build/app/outputs/flutter-apk/app-release.apk "ShallaGames-v1.3.5-universal.apk"
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk "ShallaGames-v1.3.5-armv7.apk"
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "ShallaGames-v1.3.5-arm64.apk"
+          ls -l ShallaGames-v1.3.5-*.apk
+          sha256sum ShallaGames-v1.3.5-*.apk
       - name: Keep the APKs even if a later check fails
         uses: actions/upload-artifact@v4
         with:
-          name: shalla-games-v1.3.4
-          path: ShallaGames-v1.3.4-*.apk
+          name: shalla-games-v1.3.5
+          path: ShallaGames-v1.3.5-*.apk
           retention-days: 7
+      - name: All builds share one versionCode (a higher one installs over any old build)
+        working-directory: build/app/outputs/flutter-apk
+        run: |
+          set -e
+          python3 - <<'PY'
+          import struct, sys, zipfile
+
+          def version_code(apk):
+              d = zipfile.ZipFile(apk).read('AndroidManifest.xml')
+              typ, hs, size = struct.unpack_from('<HHI', d, 0)
+              off, strings = 8, []
+              while off < size:
+                  t, hh, ss = struct.unpack_from('<HHI', d, off)
+                  if t == 1:
+                      cnt, _, _, sstart, _ = struct.unpack_from('<IIIII', d, off + 8)
+                      for i in range(cnt):
+                          o = struct.unpack_from('<I', d, off + hh + 4 * i)[0]
+                          p = off + sstart + o
+                          ln = struct.unpack_from('<H', d, p)[0]
+                          strings.append(d[p + 2:p + 2 + ln * 2].decode('utf-16-le', 'replace'))
+                  off += ss
+              off = 8
+              while off < size:
+                  t, hh, ss = struct.unpack_from('<HHI', d, off)
+                  if t == 0x102 and strings[struct.unpack_from('<I', d, off + 20)[0]] == 'manifest':
+                      attr_start, attr_size, attr_count = struct.unpack_from('<HHH', d, off + 24)
+                      for i in range(attr_count):
+                          p = off + 16 + attr_start + i * attr_size
+                          an = struct.unpack_from('<I', d, p + 4)[0]
+                          if strings[an] == 'versionCode':
+                              return struct.unpack_from('<i', d, p + 16)[0]
+                  off += ss
+              return None
+
+          codes = {apk: version_code(apk) for apk in
+                   ('app-release.apk', 'app-armeabi-v7a-release.apk', 'app-arm64-v8a-release.apk')}
+          print(codes)
+          if len(set(codes.values())) != 1:
+              print('the APKs have different versionCodes: %s' % codes)
+              sys.exit(1)
+          if (codes['app-release.apk'] or 0) < 2015:
+              print('versionCode must be above 2015 (the split builds of v1.3.3 used it)')
+              sys.exit(1)
+          PY
       - name: Every APK carries its own engine, and the 64-bit code is 16 KB page friendly
         working-directory: build/app/outputs/flutter-apk
         run: |
@@ -163,15 +213,14 @@ jobs:
       - name: Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.3.4
-          name: "v1.3.4 — شاشة التحديث اتصلحت + تحميل بيكمل في الخلفية + ملف واحد لكل الأجهزة"
+          tag_name: v1.3.5
+          name: "v1.3.5 — التثبيت بقى يعدّي على كل النسخ القديمة (إصلاح versionCode)"
           body: |
-            شاشة التحديث: القايمة بتscroll فوق الزرار، مفيش سطر مستخبي ولا نصوص متراكبة.
-            التحميل بقى foreground service: بيكمّل لو خرجت من التطبيق أو قفلت الشاشة أو التطبيق اتقفل، والإشعار بيفضل ظاهر، ولما ترجع بتلاقي النسبة الحقيقية مكمّلة.
-            التثبيت: لو فشل (مساحة مثلًا) الملف بيفضل محفوظ وزرار التثبيت بيفضل شغال — مش هينزل تاني.
-            قبل التحميل بيتأكد من المساحة الفاضية ويقول بدري لو مش كفاية.
-            ملف واحد بيشتغل على أي موبايل: universal فيه 32-بت و64-بت مع بعض، وينفع تتبعت لأي حد.
+            إصلاح التثبيت: كان كل ملف من النسخ الـsplit بياخد رقم نسخة مختلف (+1000 للـ32-بت و+2000 للـ64-بت)،
+            فالتثبيت فوق نسخة أحدث كان بيترفض برسالة «لم يتم التثبيت» حتى لو المساحة كاملة.
+            من النسخة دي كل الملفات ليها نفس رقم النسخة (3000) وهو أعلى من كل اللي قبله، فالتثبيت بيعدّي فوق أي نسخة قديمة من غير ما تمسح التطبيق.
+            التوقيع زي ما هو — نفس مفتاح كل النسخ.
           files: |
-            ShallaGames-v1.3.4-universal.apk
-            ShallaGames-v1.3.4-armv7.apk
-            ShallaGames-v1.3.4-arm64.apk
+            ShallaGames-v1.3.5-universal.apk
+            ShallaGames-v1.3.5-armv7.apk
+            ShallaGames-v1.3.5-arm64.apk
