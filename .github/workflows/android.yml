@@ -104,16 +104,16 @@ jobs:
       - name: Name the builds
         run: |
           set -e
-          cp build/app/outputs/flutter-apk/app-release.apk "ShallaGames-v1.3.7-universal.apk"
-          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk "ShallaGames-v1.3.7-armv7.apk"
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "ShallaGames-v1.3.7-arm64.apk"
-          ls -l ShallaGames-v1.3.7-*.apk
-          sha256sum ShallaGames-v1.3.7-*.apk
+          cp build/app/outputs/flutter-apk/app-release.apk "ShallaGames-v1.3.8-universal.apk"
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk "ShallaGames-v1.3.8-armv7.apk"
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "ShallaGames-v1.3.8-arm64.apk"
+          ls -l ShallaGames-v1.3.8-*.apk
+          sha256sum ShallaGames-v1.3.8-*.apk
       - name: Keep the APKs even if a later check fails
         uses: actions/upload-artifact@v4
         with:
-          name: shalla-games-v1.3.7
-          path: ShallaGames-v1.3.7-*.apk
+          name: shalla-games-v1.3.8
+          path: ShallaGames-v1.3.8-*.apk
           retention-days: 7
       - name: All builds share one versionCode (a higher one installs over any old build)
         working-directory: build/app/outputs/flutter-apk
@@ -213,15 +213,17 @@ jobs:
       - name: Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.3.7
-          name: "v1.3.7 — شاشة مراجعة جديدة: ملخص المباراة + المراجعة زي chess.com"
+          tag_name: v1.3.8
+          name: "v1.3.8 — شاشتي المراجعة والملخص على شكل تطبيق chess.com بالظبط"
           body: |
-            شاشة المراجعة بقت على شكلين:
-            1) ملخص المباراة: شريط تقييم + دقة كل لاعب (الأبيض والأسود) + عدد النقلات في كل تصنيف + زرار «ابدأ المراجعة».
-            2) المراجعة: شريط تقييم أفقي فوق، كارت المدرب (أفاتار + شارة النقلة + التقييم + شرح)، البورد بعرض الشاشة، شريط نقلات بأربع نقلات واللي إحنا واقفين عليها متسطّرة، وكارت الدقة وتحته أفضل خط، وتحت خالص أربع أزرار: عرض / أفضل نقلة / إعادة / التالي.
-            التصنيف زي chess.com بنظام Expected Points، وكل نقلة ليها تصنيف (مفيش نقطة رمادية).
-            الأبعاد مظبوطة على 720×1600 وعلى الشاشات الأصغر (بلا قص ولا تراكب).
+            شاشة المراجعة اتعملت من جديد على شكل تطبيق chess.com:
+            فقاعة المدرب بيضا فيها التقييم وشارة النقلة واسمها والشرح، والأفاتار على الطرف التاني.
+            البورد بعرض الشاشة كامل ومربع، تحته شريط نقلتين واللي واقفين عليها بخلفية وحدود.
+            تحت خالص: «التالي» أخضر + المهارات + أفضل + إشرح (اتشالت أزرار عرض وإعادة).
+            شاشة الملخص: كارت الرسم البياني أبيض بنقط ملوّنة، صف اللاعبين بإطار أخضر للاعب الحالي،
+            الدقة في بادجين، وجدول بـ 11 تصنيف (اتضاف «مخادعة»).
+            كل المقاسات على 720×1600 وبتتصغّر على الشاشات الأصغر من غير قص ولا تراكب.
           files: |
-            ShallaGames-v1.3.7-universal.apk
-            ShallaGames-v1.3.7-armv7.apk
-            ShallaGames-v1.3.7-arm64.apk
+            ShallaGames-v1.3.8-universal.apk
+            ShallaGames-v1.3.8-armv7.apk
+            ShallaGames-v1.3.8-arm64.apk

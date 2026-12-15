@@ -61,7 +61,7 @@ void main() {
     ));
     await warm(tester, find.byType(AnalysisPage));
     // stand on move 6. O-O, the move Bibo asked about
-    await tester.tap(find.byIcon(Icons.chevron_right));
+    await tester.tap(find.byIcon(Icons.chevron_left));
     await tester.pump();
     await expectLater(find.byType(AnalysisPage), matchesGoldenFile('goldens/review_720x1600.png'));
   });
@@ -111,7 +111,7 @@ void main() {
       ));
       await warm(tester, find.byType(AnalysisPage));
       for (var i = 0; i < 5; i++) {
-        await tester.tap(find.byIcon(Icons.chevron_right));
+        await tester.tap(find.byIcon(Icons.chevron_left));
         await tester.pump();
       }
       expect(tester.takeException(), isNull);

@@ -99,26 +99,56 @@ class _AnalysisSummaryPageState extends State<AnalysisSummaryPage> {
     );
   }
 
-  Widget _row(String label, MoveTag tag, int white, int black) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 5),
+  Widget _topBar() => SizedBox(
+        height: 44,
+        child: Row(children: [
+          GestureDetector(
+            key: const Key('summary_back'),
+            onTap: () => Navigator.pop(context),
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 6),
+              child: Icon(Icons.arrow_forward, color: kTx, size: 22),
+            ),
+          ),
+          Expanded(
+            child: Text('مراجعة المباراة',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: kTx, fontSize: 17, fontWeight: FontWeight.w900)),
+          ),
+          const Icon(Icons.search_rounded, color: kTx2, size: 20),
+          const SizedBox(width: 14),
+          const Icon(Icons.settings_outlined, color: kTx2, size: 20),
+          const SizedBox(width: 6),
+        ]),
+      );
+
+  /// One row of the classification table: the badge in the middle, the
+  /// opponent's count on one side and the player's on the other.
+  Widget _row(MoveTag tag, int mine, int theirs) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3.5),
         child: Row(children: [
           SizedBox(
             width: 34,
-            child: Text('$white',
-                style: const TextStyle(color: kLime, fontSize: 13, fontWeight: FontWeight.w800)),
+            child: Text('$theirs',
+                textAlign: TextAlign.right,
+                style: TextStyle(
+                    color: tag.color.withValues(alpha: .55),
+                    fontSize: 14,
+                    fontWeight: FontWeight.w900)),
           ),
           Expanded(
             child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Image.asset(tag.asset, width: 18, height: 18),
+              Image.asset(tag.asset, width: 20, height: 20),
               const SizedBox(width: 6),
-              Text(label, style: const TextStyle(color: kTx2, fontSize: 12)),
+              Text(tagArabic(tag.label),
+                  style: const TextStyle(color: kTx2, fontSize: 12.5)),
             ]),
           ),
           SizedBox(
             width: 34,
-            child: Text('$black',
-                textAlign: TextAlign.right,
-                style: const TextStyle(color: kCoral, fontSize: 13, fontWeight: FontWeight.w800)),
+            child: Text('$mine',
+                style: TextStyle(
+                    color: tag.color, fontSize: 14, fontWeight: FontWeight.w900)),
           ),
         ]),
       );
@@ -131,139 +161,213 @@ class _AnalysisSummaryPageState extends State<AnalysisSummaryPage> {
     final black = countTags(evals, sacrifices, false);
     final total = widget.moves.length;
     final done = evals.length - 1;
+    final dots = <Color>[
+      for (var i = 0; i + 1 < evals.length; i++)
+        classify(i, evals, i < widget.moves.length ? widget.moves[i].uci : '',
+                sacrifice: i < sacrifices.length ? sacrifices[i] : 0)
+            .color,
+    ];
     return FitScale(
       child: Scaffold(
-      backgroundColor: kBg,
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Row(children: [
-              GestureDetector(
-                key: const Key('summary_back'),
-                onTap: () => Navigator.pop(context),
-                child: const Icon(Icons.arrow_forward, color: kTx, size: 22),
-              ),
-              const SizedBox(width: 12),
-              const Text('مراجعة المباراة',
-                  style: TextStyle(color: kTx, fontSize: 17, fontWeight: FontWeight.w900)),
-              const Spacer(),
-              const Icon(Icons.search_rounded, color: kTx2, size: 20),
-              const SizedBox(width: 12),
-              const Icon(Icons.settings_outlined, color: kTx2, size: 20),
-            ]),
-            const SizedBox(height: 10),
-            Container(
-              height: 104,
-              decoration: cardDeco(r: 14),
-              padding: const EdgeInsets.all(6),
-              child: CustomPaint(painter: _GraphPainter(evals), size: Size.infinite),
-            ),
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: cardDeco(r: 16),
-              child: Row(children: [
-                Expanded(
-                  child: Column(children: [
-                    ClipRRect(
+        backgroundColor: kBg,
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              _topBar(),
+              const SizedBox(height: 4),
+              // the coach says hello, chess.com style: white bubble + avatar
+              SizedBox(
+                height: 74,
+                child: Stack(children: [
+                  Positioned.fill(
+                    child: Container(
+                      padding: const EdgeInsets.fromLTRB(12, 8, 56, 8),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        running
+                            ? 'بحلّل المباراة… $done من $total'
+                            : 'خلصت التحليل. شوف الدقة والتصنيفات، وبعدها ابدأ المراجعة.',
+                        textAlign: TextAlign.right,
+                        style: const TextStyle(
+                            color: Color(0xFF312E2B), fontSize: 12.5, height: 1.35),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    right: 0,
+                    bottom: 0,
+                    child: ClipRRect(
                       borderRadius: BorderRadius.circular(2),
                       child: Image.asset('assets/avatars/${kAvatars[0]}.png',
-                          width: 44, height: 44, fit: BoxFit.cover),
+                          width: 40, height: 40, fit: BoxFit.cover),
                     ),
-                    const SizedBox(height: 6),
-                    const Text('الأبيض', style: TextStyle(color: kTx2, fontSize: 11)),
-                    const SizedBox(height: 3),
-                    Text(accWhite.toStringAsFixed(1),
-                        style: const TextStyle(color: kLime, fontSize: 20, fontWeight: FontWeight.w900)),
-                  ]),
+                  ),
+                ]),
+              ),
+              const SizedBox(height: 8),
+              // the evaluation graph, white like chess.com's card
+              Container(
+                height: 92,
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(8),
                 ),
-                Container(width: 1, height: 62, color: kLine),
+                child: CustomPaint(painter: _GraphPainter(evals, dots), size: Size.infinite),
+              ),
+              const SizedBox(height: 8),
+              Row(children: [
                 Expanded(
                   child: Column(children: [
+                    const Text('الأسود',
+                        style: TextStyle(color: kTx2, fontSize: 11, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 4),
                     ClipRRect(
-                      borderRadius: BorderRadius.circular(2),
+                      borderRadius: BorderRadius.circular(3),
                       child: Image.asset('assets/avatars/${kAvatars[2]}.png',
-                          width: 44, height: 44, fit: BoxFit.cover),
+                          width: 46, height: 46, fit: BoxFit.cover),
                     ),
-                    const SizedBox(height: 6),
-                    const Text('الأسود', style: TextStyle(color: kTx2, fontSize: 11)),
-                    const SizedBox(height: 3),
-                    Text(accBlack.toStringAsFixed(1),
-                        style: const TextStyle(color: kCoral, fontSize: 20, fontWeight: FontWeight.w900)),
+                  ]),
+                ),
+                Expanded(
+                  child: Column(children: [
+                    const Text('الأبيض',
+                        style: TextStyle(color: kTx, fontSize: 11, fontWeight: FontWeight.w900)),
+                    const SizedBox(height: 4),
+                    Container(
+                      padding: const EdgeInsets.all(2),
+                      decoration: BoxDecoration(
+                        border: Border.all(color: kLime, width: 2),
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(3),
+                        child: Image.asset('assets/avatars/${kAvatars[0]}.png',
+                            width: 46, height: 46, fit: BoxFit.cover),
+                      ),
+                    ),
                   ]),
                 ),
               ]),
-            ),
-            const SizedBox(height: 12),
-            Expanded(
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                decoration: cardDeco(r: 16),
-                child: Column(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                    _row('Brilliant', kBrilliant, white['Brilliant'] ?? 0, black['Brilliant'] ?? 0),
-                    _row('Great', kGreat, white['Great'] ?? 0, black['Great'] ?? 0),
-                    _row('Best', kBest, white['Best'] ?? 0, black['Best'] ?? 0),
-                    _row('Excellent', kExcellent, white['Excellent'] ?? 0, black['Excellent'] ?? 0),
-                    _row('Good', kGood, white['Good'] ?? 0, black['Good'] ?? 0),
-                    _row('Book', kBook, white['Book'] ?? 0, black['Book'] ?? 0),
-                    _row('Inaccuracy', kInaccuracy, white['Inaccuracy'] ?? 0, black['Inaccuracy'] ?? 0),
-                    _row('Mistake', kMistake, white['Mistake'] ?? 0, black['Mistake'] ?? 0),
-                    _row('Miss', kMiss, white['Miss'] ?? 0, black['Miss'] ?? 0),
-                    _row('Blunder', kBlunder, white['Blunder'] ?? 0, black['Blunder'] ?? 0),
-                  ]),
-              ),
-            ),
-            if (running) ...[
               const SizedBox(height: 8),
-              Text('بيحلّل… $done من $total',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: kTx2, fontSize: 11.5)),
+              Row(children: [
+                Expanded(
+                  child: Container(
+                    height: 34,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: const Color(0x33FFFFFF),
+                      borderRadius: BorderRadius.circular(5),
+                    ),
+                    child: Text(accBlack.toStringAsFixed(1),
+                        style: const TextStyle(
+                            color: kTx, fontSize: 16, fontWeight: FontWeight.w900)),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Container(
+                    height: 34,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(5),
+                    ),
+                    child: Text(accWhite.toStringAsFixed(1),
+                        style: const TextStyle(
+                            color: Color(0xFF312E2B), fontSize: 16, fontWeight: FontWeight.w900)),
+                  ),
+                ),
+              ]),
               const SizedBox(height: 6),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(99),
-                child: LinearProgressIndicator(
-                  value: total == 0 ? null : (done / total).clamp(0.0, 1.0),
-                  minHeight: 6,
-                  backgroundColor: const Color(0x1AFFFFFF),
-                  valueColor: const AlwaysStoppedAnimation<Color>(kLime),
+              Row(children: [
+                const Text('المهارات',
+                    style: TextStyle(color: kTx2, fontSize: 11.5, fontWeight: FontWeight.w700)),
+                const Spacer(),
+                Image.asset('assets/badges/best.png', width: 18, height: 18),
+              ]),
+              const SizedBox(height: 4),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    for (final tag in kAllTags)
+                      _row(tag, white[tag.label] ?? 0, black[tag.label] ?? 0),
+                  ],
                 ),
               ),
-            ],
-            if (error != null) ...[
+              if (error != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Text(error!,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: kCoral, fontSize: 11.5)),
+                ),
+              if (running)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(99),
+                    child: LinearProgressIndicator(
+                      value: total == 0 ? null : (done / total).clamp(0.0, 1.0),
+                      minHeight: 5,
+                      backgroundColor: const Color(0x1AFFFFFF),
+                      valueColor: const AlwaysStoppedAnimation<Color>(kLime),
+                    ),
+                  ),
+                ),
+              SizedBox(
+                height: 46,
+                child: GestureDetector(
+                  onTap: running ? null : _openReview,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: running ? const Color(0xFF5E7F3A) : const Color(0xFF81B64C),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(running ? 'بيحلّل…' : 'ابدأ المراجعة',
+                        style: const TextStyle(
+                            color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900)),
+                  ),
+                ),
+              ),
               const SizedBox(height: 8),
-              Text(error!, textAlign: TextAlign.center, style: const TextStyle(color: kCoral, fontSize: 11.5)),
-            ],
-            const SizedBox(height: 10),
-            bigButton(running ? 'بيحلّل…' : 'ابدأ المراجعة', onTap: running ? null : _openReview),
-          ]),
+            ]),
+          ),
         ),
       ),
-    ));
+    );
   }
 }
 
+
 class _GraphPainter extends CustomPainter {
   final List<int?> evals;
-  _GraphPainter(this.evals);
+  final List<Color> dots;
+  _GraphPainter(this.evals, this.dots);
   @override
   void paint(Canvas canvas, Size size) {
-    final bg = Paint()..color = const Color(0x332A2145);
-    canvas.drawRRect(RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(10)), bg);
     final mid = size.height / 2;
-    canvas.drawLine(Offset(0, mid), Offset(size.width, mid), Paint()..color = const Color(0x22FFFFFF));
+    canvas.drawLine(Offset(0, mid), Offset(size.width, mid),
+        Paint()..color = const Color(0xFFE4E4E4));
     if (evals.length < 2) return;
     final n = evals.length - 1;
     final path = Path();
     var started = false;
+    final pts = <Offset>[];
     for (var i = 0; i < evals.length; i++) {
       final v = evals[i];
       if (v == null) continue;
       final clamped = v.clamp(-800, 800) / 800.0;
       final x = size.width * (i / n);
-      final y = mid - clamped * (mid - 4);
+      final y = mid - clamped * (mid - 3);
+      pts.add(Offset(x, y));
       if (!started) {
         path.moveTo(x, y);
         started = true;
@@ -274,14 +378,19 @@ class _GraphPainter extends CustomPainter {
     canvas.drawPath(
       path,
       Paint()
-        ..color = kLime
+        ..color = const Color(0xFF3B3A38)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.6,
     );
+    for (var i = 0; i < pts.length; i++) {
+      final c = i < dots.length ? dots[i] : const Color(0xFF81B64C);
+      canvas.drawCircle(pts[i], 2.6, Paint()..color = c);
+    }
   }
 
   @override
-  bool shouldRepaint(covariant _GraphPainter old) => old.evals.length != evals.length;
+  bool shouldRepaint(covariant _GraphPainter old) =>
+      old.evals.length != evals.length || old.dots.length != dots.length;
 }
 
 /// Keeps a page fully visible on small screens: below 780dp tall (or 340dp
@@ -295,7 +404,7 @@ class FitScale extends StatelessWidget {
         return FittedBox(
           fit: BoxFit.contain,
           alignment: Alignment.topCenter,
-          child: SizedBox(width: 360, height: 720, child: child),
+          child: SizedBox(width: 360, height: 750, child: child),
         );
       });
 }

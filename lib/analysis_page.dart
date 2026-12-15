@@ -52,6 +52,53 @@ const kMistake = MoveTag('Mistake', 'assets/badges/mistake.png', Color(0xFFFFA45
 const kMiss = MoveTag('Miss', 'assets/badges/miss.png', Color(0xFFFF7769));
 const kBlunder = MoveTag('Blunder', 'assets/badges/blunder.png', Color(0xFFFA412D));
 
+const kDeceptive = MoveTag('Deceptive', 'assets/badges/deceptive.png', Color(0xFF7B66F6));
+
+/// Every class, in the order chess.com's app lists them.
+const kAllTags = <MoveTag>[
+  kBrilliant,
+  kGreat,
+  kDeceptive,
+  kBest,
+  kExcellent,
+  kGood,
+  kBook,
+  kInaccuracy,
+  kMistake,
+  kMiss,
+  kBlunder,
+];
+
+/// The Arabic name of a class, the way chess.com's Arabic app writes it.
+String tagArabic(String label) {
+  switch (label) {
+    case 'Brilliant':
+      return 'مدشة';
+    case 'Great':
+      return 'رائعة';
+    case 'Deceptive':
+      return 'مخادعة';
+    case 'Best':
+      return 'أفضل';
+    case 'Excellent':
+      return 'ممتاز';
+    case 'Good':
+      return 'جيد';
+    case 'Book':
+      return 'كتاب';
+    case 'Inaccuracy':
+      return 'غير دقيقة';
+    case 'Mistake':
+      return 'خطأ';
+    case 'Miss':
+      return 'أضاعت فرصة';
+    case 'Blunder':
+      return 'خطأ فادح';
+    default:
+      return label;
+  }
+}
+
 /// Opening moves that are still theory. Inside the first twelve plies these
 /// are shown as Book, like chess.com does, instead of scoring the move.
 const _bookMoves = <String>{
@@ -103,6 +150,8 @@ MoveTag classify(int index, List<int?> evals, String uci, {int sacrifice = 0}) {
   final gain = epAfter - epBefore;
   // a good piece sacrifice that keeps the position: brilliant
   if (loss <= 0.02 && sacrifice <= -2 && epAfter >= 0.35) return kBrilliant;
+  // a bait: you give up a piece but the position stays winning
+  if (loss <= 0.03 && sacrifice <= -1 && epAfter >= 0.5) return kDeceptive;
   // a move that turns the game around
   if (loss <= 0.02 && gain >= 0.15) return kGreat;
   if (loss <= 0.002) return kBest;
@@ -308,264 +357,6 @@ class _AnalysisPageState extends State<AnalysisPage> {
     }
   }
 
-  Widget _moveChip(String text, {bool current = false, MoveTag? tag}) => Container(
-        margin: const EdgeInsets.symmetric(horizontal: 5),
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-        decoration: BoxDecoration(
-          color: current ? kLime.withValues(alpha: .14) : const Color(0x14FFFFFF),
-          borderRadius: BorderRadius.circular(7),
-          border: current ? const Border(bottom: BorderSide(color: kLime, width: 2)) : null,
-        ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          if (tag != null) ...[
-            Image.asset(tag.asset, width: 14, height: 14),
-            const SizedBox(width: 4),
-          ],
-          Text(text,
-              style: TextStyle(
-                  color: current ? kLime : kTx,
-                  fontSize: current ? 13.5 : 12.5,
-                  fontWeight: current ? FontWeight.w900 : FontWeight.w600)),
-        ]),
-      );
-
-  Widget _action(IconData icon, String label, VoidCallback? onTap, {bool primary = false}) => Expanded(
-        child: GestureDetector(
-          onTap: onTap,
-          child: Container(
-            margin: const EdgeInsets.symmetric(horizontal: 4),
-            padding: const EdgeInsets.symmetric(vertical: 9),
-            decoration: BoxDecoration(
-              color: primary ? kLime : const Color(0x14FFFFFF),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Column(children: [
-              Icon(icon, size: 18, color: primary ? const Color(0xFF12100F) : kTx2),
-              const SizedBox(height: 2),
-              Text(label,
-                  style: TextStyle(
-                      color: primary ? const Color(0xFF12100F) : kTx2,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800)),
-            ]),
-          ),
-        ),
-      );
-
-  @override
-  Widget build(BuildContext context) {
-    final pos = _positionAt(cursor);
-    final tag = _tag;
-    final white = cursor.isEven;
-    final shown = cursor < evals.length ? evals[cursor] : null;
-    final barFraction = shown == null ? 0.5 : expectedPoints(shown).clamp(0.05, 0.95);
-    final best = cursor < bests.length ? bests[cursor] : null;
-    final acc = <bool, double>{
-      true: accuracyFor(evals, true),
-      false: accuracyFor(evals, false),
-    };
-    final counts = <bool, Map<String, int>>{
-      true: countTags(evals, sacrifices, true),
-      false: countTags(evals, sacrifices, false),
-    };
-    return FitScale(
-      child: Scaffold(
-      backgroundColor: kBg,
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
-          child: LayoutBuilder(builder: (ctx, cons) {
-            // the board is the full width of the screen, like chess.com, and
-            // every square is a perfect square whatever the phone size is
-            final cell =
-                ((MediaQuery.of(context).size.width - 16) / 8).floorToDouble();
-            return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Row(children: [
-                GestureDetector(
-                  key: const Key('review_back'),
-                  onTap: () => Navigator.pop(context),
-                  child: const Icon(Icons.arrow_forward, color: kTx, size: 22),
-                ),
-                const SizedBox(width: 12),
-                const Text('مراجعة المباراة',
-                    style: TextStyle(color: kTx, fontSize: 17, fontWeight: FontWeight.w900)),
-                const Spacer(),
-                if (running) const Text('بيحلّل…', style: TextStyle(color: kTx2, fontSize: 11)),
-                const SizedBox(width: 8),
-                Icon(showLine ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-                    color: kTx2, size: 20),
-              ]),
-              const SizedBox(height: 8),
-              Row(children: [
-                Text(_evalText, style: const TextStyle(color: kTx, fontSize: 12, fontWeight: FontWeight.w900)),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(99),
-                    child: SizedBox(
-                      height: 9,
-                      child: Row(children: [
-                        Expanded(
-                          flex: (barFraction * 1000).round(),
-                          child: Container(color: white ? kTx : kTx2),
-                        ),
-                        Expanded(
-                          flex: 1000 - (barFraction * 1000).round(),
-                          child: Container(color: const Color(0x33FFFFFF)),
-                        ),
-                      ]),
-                    ),
-                  ),
-                ),
-              ]),
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.all(11),
-                decoration: cardDeco(r: 16),
-                child: Row(children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(2),
-                    child: Image.asset('assets/avatars/${kAvatars[0]}.png',
-                        width: 48, height: 48, fit: BoxFit.cover),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Row(children: [
-                        if (tag != null) ...[
-                          Image.asset(tag.asset, width: 17, height: 17),
-                          const SizedBox(width: 5),
-                        ],
-                        Text(cursor == 0 ? 'بداية المباراة' : '${(cursor + 1) ~/ 2}. ${widget.sans.length >= cursor ? widget.sans[cursor - 1] : widget.moves[cursor - 1].uci}',
-                            style: const TextStyle(color: kTx, fontSize: 13.5, fontWeight: FontWeight.w900)),
-                        const SizedBox(width: 6),
-                        pill(_evalText, kLime),
-                      ]),
-                      const SizedBox(height: 2),
-                      Text(_coachLine(tag, cursor),
-                          style: const TextStyle(color: kTx2, fontSize: 11, height: 1.4)),
-                    ]),
-                  ),
-                ]),
-              ),
-              const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                height: cell * 8,
-                child: OverflowBox(
-                  minWidth: 0,
-                  maxWidth: double.infinity,
-                  alignment: Alignment.center,
-                  child: _BoardView(chess: pos, cell: cell, whiteAtBottom: widget.whiteAtBottom),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF1D1B1A),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: kLine),
-                ),
-                child: Row(children: [
-                  IconButton(
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
-                    onPressed: cursor > 0 ? () => setState(() => cursor--) : null,
-                    icon: const Icon(Icons.chevron_left, color: kTx2, size: 20),
-                  ),
-                  Expanded(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                        for (var i = math.max(0, cursor - 2);
-                            i <= math.min(widget.moves.length - 1, cursor + 1);
-                            i++)
-                          _moveChip('${(i + 2) ~/ 2}. ${widget.sans[i]}',
-                              current: i == cursor - 1,
-                              tag: i == cursor - 1 ? tag : null),
-                      ]),
-                    ),
-                  ),
-                  IconButton(
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
-                    onPressed: cursor < widget.moves.length ? () => setState(() => cursor++) : null,
-                    icon: const Icon(Icons.chevron_right, color: kTx2, size: 20),
-                  ),
-                ]),
-              ),
-              const SizedBox(height: 8),
-              Expanded(
-                child: SingleChildScrollView(
-                  child: Column(children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-                      decoration: cardDeco(r: 16),
-                      child: Column(children: [
-                        Row(children: [
-                          const Text('الدقة', style: TextStyle(color: kTx2, fontSize: 11)),
-                          const Spacer(),
-                          Text(acc[true]!.toStringAsFixed(1),
-                              style: const TextStyle(color: kLime, fontSize: 15, fontWeight: FontWeight.w900)),
-                          const SizedBox(width: 10),
-                          Text(acc[false]!.toStringAsFixed(1),
-                              style: const TextStyle(color: kCoral, fontSize: 15, fontWeight: FontWeight.w900)),
-                        ]),
-                        const SizedBox(height: 7),
-                        Row(children: [
-                          _count('أفضل', counts, 'Best', kBest),
-                          _count('ممتاز', counts, 'Excellent', kExcellent),
-                          _count('جيد', counts, 'Good', kGood),
-                          _count('خطأ', counts, 'Mistake', kMistake),
-                          _count('فادح', counts, 'Blunder', kBlunder),
-                        ]),
-                      ]),
-                    ),
-                    if (showLine) ...[
-                      const SizedBox(height: 8),
-                      Container(
-                        padding: const EdgeInsets.all(11),
-                        decoration: cardDeco(r: 16),
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Row(children: [
-                            const Text('أفضل خط',
-                                style: TextStyle(color: kTx, fontSize: 12.5, fontWeight: FontWeight.w800)),
-                            const Spacer(),
-                            if (cursor < depths.length && depths[cursor] != null)
-                              pill('عمق ${depths[cursor]}', kTx2),
-                          ]),
-                          const SizedBox(height: 7),
-                          Row(children: [
-                            if (best != null)
-                              Text(sanFromUci(widget.moves, cursor, best),
-                                  style: const TextStyle(color: kTx, fontSize: 12.5))
-                            else
-                              const Text('مفيش خط محسوب',
-                                  style: TextStyle(color: kTx2, fontSize: 12)),
-                            const SizedBox(width: 8),
-                            pill(_evalText, kLime),
-                          ]),
-                        ]),
-                      ),
-                    ],
-                  ]),
-                ),
-              ),
-              Row(children: [
-                _action(Icons.visibility_outlined, 'عرض',
-                    () => setState(() => showLine = !showLine)),
-                _action(Icons.star_border_rounded, 'أفضل نقلة', _jumpToBest),
-                _action(Icons.replay_rounded, 'إعادة', () => setState(() => cursor = 0)),
-                _action(Icons.chevron_left, 'التالي', _jumpToImportant, primary: true),
-              ]),
-            ]);
-          }),
-        ),
-      ),
-    ));
-  }
-
   String _coachLine(MoveTag? tag, int at) {
     if (at == 0) return 'اضغط «التالي» عشان تروح على أول نقلة مهمة.';
     switch (tag?.label) {
@@ -581,6 +372,8 @@ class _AnalysisPageState extends State<AnalysisPage> {
         return 'نقلة غيّرت مسار المباراة.';
       case 'Brilliant':
         return 'تضحية سليمة والمكسب بتاعها واضح.';
+      case 'Deceptive':
+        return 'شكلها تضحية أو غلطة، لكنها في الحقيقة نقلة قوية.';
       case 'Inaccuracy':
         return 'نقلة ضعيفة شوية — كان فيه أحسن.';
       case 'Mistake':
@@ -594,19 +387,314 @@ class _AnalysisPageState extends State<AnalysisPage> {
     }
   }
 
-  Widget _count(String label, Map<bool, Map<String, int>> counts, String key, MoveTag tag) {
-    final w = counts[true]![key] ?? 0;
-    final b = counts[false]![key] ?? 0;
-    return Expanded(
-      child: Column(children: [
-        Text(label, style: const TextStyle(color: kTx2, fontSize: 9)),
-        const SizedBox(height: 3),
-        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Image.asset(tag.asset, width: 15, height: 15),
-          const SizedBox(width: 3),
-          Text('$w/$b', style: const TextStyle(color: kTx, fontSize: 12, fontWeight: FontWeight.w800)),
+  Widget _topBar() => SizedBox(
+        height: 44,
+        child: Row(children: [
+          GestureDetector(
+            key: const Key('review_back'),
+            onTap: () => Navigator.pop(context),
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 6),
+              child: Icon(Icons.arrow_forward, color: kTx, size: 22),
+            ),
+          ),
+          Expanded(
+            child: Text('مراجعة المباراة',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: kTx, fontSize: 17, fontWeight: FontWeight.w900)),
+          ),
+          const Icon(Icons.search_rounded, color: kTx2, size: 20),
+          const SizedBox(width: 14),
+          const Icon(Icons.settings_outlined, color: kTx2, size: 20),
+          const SizedBox(width: 6),
         ]),
+      );
+
+  /// The coach card: a white bubble holding the eval, the move and the
+  /// explanation, with the avatar on the leading edge overlapping the bubble,
+  /// the way chess.com's app does it.
+  Widget _coachCard(MoveTag? tag, String moveText) {
+    final line = _coachLine(tag, cursor);
+    return SizedBox(
+      height: 104,
+      child: Stack(children: [
+        Positioned.fill(
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(12, 10, 62, 10),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Row(children: [
+                  if (tag != null) ...[
+                    Image.asset(tag.asset, width: 16, height: 16),
+                    const SizedBox(width: 6),
+                  ],
+                  Expanded(
+                    child: Text(
+                      moveText.isEmpty ? 'بداية المباراة' : '$moveText ${_tagName(tag)}',
+                      textAlign: TextAlign.right,
+                      style: const TextStyle(
+                          color: Color(0xFF312E2B), fontSize: 13, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEFEFEF),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(_evalText,
+                        style: const TextStyle(
+                            color: Color(0xFF312E2B), fontSize: 12, fontWeight: FontWeight.w800)),
+                  ),
+                ]),
+                const SizedBox(height: 6),
+                Text(line,
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(color: Color(0xFF3B3A38), fontSize: 12, height: 1.35)),
+              ],
+            ),
+          ),
+        ),
+        Positioned(
+          right: 0,
+          bottom: 0,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(2),
+            child: Image.asset('assets/avatars/${kAvatars[0]}.png',
+                width: 54, height: 54, fit: BoxFit.cover),
+          ),
+        ),
       ]),
+    );
+  }
+
+  String _tagName(MoveTag? tag) {
+    if (tag == null) return '';
+    switch (tag.label) {
+      case 'Book':
+        return 'هي نقلة من النظرية';
+      case 'Best':
+        return 'أفضل نقلة';
+      case 'Excellent':
+        return 'نقلة ممتازة';
+      case 'Good':
+        return 'نقلة جيدة';
+      case 'Great':
+        return 'نقلة رائعة';
+      case 'Brilliant':
+        return 'نقلة مدشة';
+      case 'Deceptive':
+        return 'نقلة مخادعة';
+      case 'Inaccuracy':
+        return 'نقلة غير دقيقة';
+      case 'Mistake':
+        return 'خطأ';
+      case 'Miss':
+        return 'أضاعت فرصة';
+      case 'Blunder':
+        return 'خطأ فادح';
+      default:
+        return '';
+    }
+  }
+
+  Widget _moveStrip(MoveTag? tag) {
+    final current = cursor >= 1 ? cursor - 1 : null;
+    final next = cursor < widget.moves.length ? cursor : null;
+    Widget chip(int i, {required bool isCurrent}) {
+      final tagFor = isCurrent
+          ? classify(i, evals, widget.moves[i].uci,
+              sacrifice: i < sacrifices.length ? sacrifices[i] : 0)
+          : null;
+      return Container(
+        margin: const EdgeInsets.symmetric(horizontal: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: isCurrent ? const Color(0x33FFFFFF) : Colors.transparent,
+          borderRadius: BorderRadius.circular(6),
+          border: isCurrent ? Border.all(color: const Color(0x66FFFFFF)) : null,
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (tagFor != null) ...[
+            Image.asset(tagFor.asset, width: 14, height: 14),
+            const SizedBox(width: 5),
+          ],
+          Text('${(i + 2) ~/ 2}. ${widget.sans[i]}',
+              style: TextStyle(
+                  color: isCurrent ? kTx : kTx2,
+                  fontSize: isCurrent ? 13.5 : 12.5,
+                  fontWeight: isCurrent ? FontWeight.w900 : FontWeight.w600)),
+        ]),
+      );
+    }
+
+    return Container(
+      height: 42,
+      decoration: BoxDecoration(
+        color: const Color(0xFF1D1B1A),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(children: [
+        IconButton(
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+          onPressed: cursor > 0 ? () => setState(() => cursor--) : null,
+          icon: const Icon(Icons.chevron_right, color: kTx2, size: 22),
+        ),
+        Expanded(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              if (current != null) chip(current, isCurrent: true),
+              if (next != null) chip(next, isCurrent: false),
+            ]),
+          ),
+        ),
+        IconButton(
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+          onPressed: cursor < widget.moves.length ? () => setState(() => cursor++) : null,
+          icon: const Icon(Icons.chevron_left, color: kTx2, size: 22),
+        ),
+      ]),
+    );
+  }
+
+  Widget _iconAction(IconData icon, String label, VoidCallback? onTap) => Expanded(
+        child: GestureDetector(
+          onTap: onTap,
+          behavior: HitTestBehavior.opaque,
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Icon(icon, size: 20, color: kTx2),
+            const SizedBox(height: 3),
+            Text(label,
+                style: const TextStyle(color: kTx2, fontSize: 10.5, fontWeight: FontWeight.w700)),
+          ]),
+        ),
+      );
+
+  void _showSkills() {
+    final white = countTags(evals, sacrifices, true);
+    final black = countTags(evals, sacrifices, false);
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: kBg2,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
+      builder: (_) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 22),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Text('المهارات',
+              style: TextStyle(color: kTx, fontSize: 16, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 10),
+          for (final t in kAllTags)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(children: [
+                Image.asset(t.asset, width: 16, height: 16),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(tagArabic(t.label),
+                      style: const TextStyle(color: kTx2, fontSize: 12.5)),
+                ),
+                Text('${white[t.label] ?? 0}',
+                    style: const TextStyle(color: kLime, fontSize: 12.5, fontWeight: FontWeight.w800)),
+                const SizedBox(width: 12),
+                Text('${black[t.label] ?? 0}',
+                    style: const TextStyle(color: kCoral, fontSize: 12.5, fontWeight: FontWeight.w800)),
+              ]),
+            ),
+        ]),
+      ),
+    );
+  }
+
+  void _explain(MoveTag? tag) {
+    showDialog<void>(
+      context: context,
+      builder: (_) => AlertDialog(
+        backgroundColor: kBg2,
+        title: Text(_tagName(tag).isEmpty ? 'النقلة' : _tagName(tag),
+            style: const TextStyle(color: kTx, fontSize: 16)),
+        content: Text(_coachLine(tag, cursor),
+            style: const TextStyle(color: kTx2, fontSize: 13, height: 1.5)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('تمام')),
+        ],
+      ),
+    );
+  }
+
+  Widget _bottomBar(MoveTag? tag) => SizedBox(
+        height: 84,
+        child: Row(children: [
+          _iconAction(Icons.workspace_premium_outlined, 'المهارات', _showSkills),
+          _iconAction(Icons.search_rounded, 'أفضل', _jumpToBest),
+          _iconAction(Icons.lightbulb_outline, 'إشرح', () => _explain(tag)),
+          SizedBox(
+            width: 118,
+            height: 42,
+            child: GestureDetector(
+              onTap: _jumpToImportant,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: const Color(0xFF81B64C),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                alignment: Alignment.center,
+                child: const Text('التالي',
+                    style: TextStyle(
+                        color: Colors.white, fontSize: 14, fontWeight: FontWeight.w800)),
+              ),
+            ),
+          ),
+        ]),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final pos = _positionAt(cursor);
+    final tag = _tag;
+    final cell = (MediaQuery.of(context).size.width / 8).floorToDouble();
+    final moveText = cursor >= 1 && cursor - 1 < widget.sans.length
+        ? '${(cursor + 1) ~/ 2}. ${widget.sans[cursor - 1]}'
+        : '';
+    return FitScale(
+      child: Scaffold(
+        backgroundColor: kBg,
+        body: SafeArea(
+          child: Column(children: [
+            _topBar(),
+            const SizedBox(height: 6),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: _coachCard(tag, moveText),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              height: cell * 8,
+              child: _BoardView(chess: pos, cell: cell, whiteAtBottom: widget.whiteAtBottom),
+            ),
+            const SizedBox(height: 10),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: _moveStrip(tag),
+            ),
+            const Spacer(),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: _bottomBar(tag),
+            ),
+          ]),
+        ),
+      ),
     );
   }
 }
