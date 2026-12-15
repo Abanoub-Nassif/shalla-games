@@ -375,7 +375,10 @@ class _AnalysisPageState extends State<AnalysisPage> {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
           child: LayoutBuilder(builder: (ctx, cons) {
-            final cell = ((cons.maxWidth - 2) / 8).floorToDouble();
+            // the board is the full width of the screen, like chess.com, and
+            // every square is a perfect square whatever the phone size is
+            final cell =
+                ((MediaQuery.of(context).size.width - 2) / 8).floorToDouble();
             return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Row(children: [
                 GestureDetector(
@@ -445,8 +448,15 @@ class _AnalysisPageState extends State<AnalysisPage> {
                 ]),
               ),
               const SizedBox(height: 8),
-              Center(
-                child: _BoardView(chess: pos, cell: cell, whiteAtBottom: widget.whiteAtBottom),
+              SizedBox(
+                width: double.infinity,
+                height: cell * 8,
+                child: OverflowBox(
+                  minWidth: 0,
+                  maxWidth: double.infinity,
+                  alignment: Alignment.center,
+                  child: _BoardView(chess: pos, cell: cell, whiteAtBottom: widget.whiteAtBottom),
+                ),
               ),
               const SizedBox(height: 8),
               Container(
@@ -467,7 +477,7 @@ class _AnalysisPageState extends State<AnalysisPage> {
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                        for (var i = math.max(0, cursor - 3);
+                        for (var i = math.max(0, cursor - 2);
                             i <= math.min(widget.moves.length - 1, cursor + 1);
                             i++)
                           _moveChip('${(i + 2) ~/ 2}. ${widget.sans[i]}',
@@ -708,11 +718,11 @@ class FitScale extends StatelessWidget {
   const FitScale({super.key, required this.child});
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (c, cons) {
-        if (cons.maxHeight >= 780 && cons.maxWidth >= 340) return child;
+        if (cons.maxHeight >= 720 && cons.maxWidth >= 340) return child;
         return FittedBox(
           fit: BoxFit.contain,
           alignment: Alignment.topCenter,
-          child: SizedBox(width: 360, height: 800, child: child),
+          child: SizedBox(width: 360, height: 720, child: child),
         );
       });
 }

@@ -154,7 +154,7 @@ class _AnalysisSummaryPageState extends State<AnalysisSummaryPage> {
             ]),
             const SizedBox(height: 10),
             Container(
-              height: 56,
+              height: 104,
               decoration: cardDeco(r: 14),
               padding: const EdgeInsets.all(6),
               child: CustomPaint(painter: _GraphPainter(evals), size: Size.infinite),
@@ -289,11 +289,11 @@ class FitScale extends StatelessWidget {
   const FitScale({super.key, required this.child});
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (c, cons) {
-        if (cons.maxHeight >= 780 && cons.maxWidth >= 340) return child;
+        if (cons.maxHeight >= 720 && cons.maxWidth >= 340) return child;
         return FittedBox(
           fit: BoxFit.contain,
           alignment: Alignment.topCenter,
-          child: SizedBox(width: 360, height: 800, child: child),
+          child: SizedBox(width: 360, height: 720, child: child),
         );
       });
 }

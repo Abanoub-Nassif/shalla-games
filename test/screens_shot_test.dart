@@ -66,12 +66,24 @@ void main() {
     await expectLater(find.byType(AnalysisPage), matchesGoldenFile('goldens/review_720x1600.png'));
   });
 
-  for (final sz in const [Size(720, 1280), Size(360, 640)]) {
-    final tag = '${sz.width.toInt()}x${sz.height.toInt()}';
+
+  const sizes = <String, List<num>>{
+    '360x640_16x9': [360, 640, 1],
+    '720x1280_16x9': [720, 1280, 2],
+    '720x1600_20x9': [720, 1600, 2],
+    '1080x2400_20x9': [1080, 2400, 3],
+    '1080x1920_16x9': [1080, 1920, 3],
+    '1440x2560_20x9': [1440, 2560, 2],
+  };
+
+  sizes.forEach((tag, v) {
+    final size = Size(v[0].toDouble(), v[1].toDouble());
+    final dpr = v[2].toDouble();
+
     testWidgets('summary fits $tag', (tester) async {
       await tester.runAsync(() => loadAllFonts());
-      tester.view.physicalSize = sz;
-      tester.view.devicePixelRatio = 2;
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = dpr;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(MaterialApp(
         theme: ThemeData(fontFamily: 'Tajawal', brightness: Brightness.dark),
@@ -79,13 +91,14 @@ void main() {
       ));
       await warm(tester, find.byType(AnalysisSummaryPage));
       expect(tester.takeException(), isNull);
-      await expectLater(find.byType(AnalysisSummaryPage), matchesGoldenFile('goldens/summary_$tag.png'));
+      await expectLater(
+          find.byType(AnalysisSummaryPage), matchesGoldenFile('goldens/summary_$tag.png'));
     });
 
     testWidgets('review fits $tag', (tester) async {
       await tester.runAsync(() => loadAllFonts());
-      tester.view.physicalSize = sz;
-      tester.view.devicePixelRatio = 2;
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = dpr;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(MaterialApp(
         theme: ThemeData(fontFamily: 'Tajawal', brightness: Brightness.dark),
@@ -97,8 +110,13 @@ void main() {
         ),
       ));
       await warm(tester, find.byType(AnalysisPage));
+      for (var i = 0; i < 5; i++) {
+        await tester.tap(find.byIcon(Icons.chevron_right));
+        await tester.pump();
+      }
       expect(tester.takeException(), isNull);
-      await expectLater(find.byType(AnalysisPage), matchesGoldenFile('goldens/review_$tag.png'));
+      await expectLater(
+          find.byType(AnalysisPage), matchesGoldenFile('goldens/review_$tag.png'));
     });
-  }
+  });
 }
