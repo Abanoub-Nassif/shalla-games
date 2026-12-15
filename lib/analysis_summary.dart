@@ -105,7 +105,7 @@ class _AnalysisSummaryPageState extends State<AnalysisSummaryPage> {
           SizedBox(
             width: 34,
             child: Text('$white',
-                style: const TextStyle(color: kTx, fontSize: 13, fontWeight: FontWeight.w800)),
+                style: const TextStyle(color: kLime, fontSize: 13, fontWeight: FontWeight.w800)),
           ),
           Expanded(
             child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -118,7 +118,7 @@ class _AnalysisSummaryPageState extends State<AnalysisSummaryPage> {
             width: 34,
             child: Text('$black',
                 textAlign: TextAlign.right,
-                style: const TextStyle(color: kTx, fontSize: 13, fontWeight: FontWeight.w800)),
+                style: const TextStyle(color: kCoral, fontSize: 13, fontWeight: FontWeight.w800)),
           ),
         ]),
       );
