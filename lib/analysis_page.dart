@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'chess.dart';
 import 'engine.dart';
@@ -25,42 +27,98 @@ class MoveTag {
   const MoveTag(this.label, this.asset, this.color);
 }
 
-const kBook = MoveTag('Book', 'assets/badges/book.png', Color(0xFFB08968));
-const kBrilliant = MoveTag('Brilliant', 'assets/badges/brilliant.png', Color(0xFF26C6DA));
-const kGreat = MoveTag('Great', 'assets/badges/great.png', Color(0xFF4A9BFF));
-const kBest = MoveTag('Best', 'assets/badges/best.png', Color(0xFF7BC950));
-const kExcellent = MoveTag('Excellent', 'assets/badges/excellent.png', Color(0xFFA5D66B));
-const kGood = MoveTag('Good', 'assets/badges/good.png', Color(0xFF9AA5B1));
-const kInaccuracy = MoveTag('Inaccuracy', 'assets/badges/inaccuracy.png', Color(0xFFE8C547));
-const kMistake = MoveTag('Mistake', 'assets/badges/mistake.png', Color(0xFFF08A3C));
-const kBlunder = MoveTag('Blunder', 'assets/badges/blunder.png', Color(0xFFE5484D));
+// Chess.com's classification colours.
+const kBook = MoveTag('Book', 'assets/badges/book.png', Color(0xFFA88865));
+const kBrilliant = MoveTag('Brilliant', 'assets/badges/brilliant.png', Color(0xFF26C2A3));
+const kGreat = MoveTag('Great', 'assets/badges/great.png', Color(0xFF749BBF));
+const kBest = MoveTag('Best', 'assets/badges/best.png', Color(0xFF81B64C));
+const kExcellent = MoveTag('Excellent', 'assets/badges/excellent.png', Color(0xFF96BC4B));
+const kGood = MoveTag('Good', 'assets/badges/good.png', Color(0xFF96AF8B));
+const kInaccuracy = MoveTag('Inaccuracy', 'assets/badges/inaccuracy.png', Color(0xFFF7C631));
+const kMistake = MoveTag('Mistake', 'assets/badges/mistake.png', Color(0xFFFFA459));
+const kMiss = MoveTag('Miss', 'assets/badges/miss.png', Color(0xFFFF7769));
+const kBlunder = MoveTag('Blunder', 'assets/badges/blunder.png', Color(0xFFFA412D));
 
+/// Opening moves that are still theory. Inside the first twelve plies these
+/// are shown as Book, like chess.com does, instead of scoring the move.
 const _bookMoves = <String>{
-  'e2e4','d2d4','c2c4','g1f3','e7e5','c7c5','e7e6','c7c6','d7d5','g8f6','b8c6','b1c3',
-  'd2d3','d7d6','f1c4','f8c5','c1e3','c8e6','e1g1','e8g8','a2a3','h2h3'
+  'e2e4','d2d4','c2c4','g1f3','b1c3','f2f4','b2b3','g2g3',
+  'e7e5','c7c5','e7e6','c7c6','d7d5','g8f6','b8c6','d7d6','g7g6','f7f5',
+  'd2d3','f1c4','f1b5','f1d3','c1e3','c1f4','c1g5','b1d2','b1a3',
+  'f8c5','f8b4','f8e7','f8d6','c8e6','c8f5','c8g4','b8d7','b8a6','f8g7',
+  'e1g1','e8g8','e1c1','e8c8','h2h3','a2a3','h7h6','a7a6','a2a4','h2h4',
+  'c2c3','e2e3','f1e2','f1g2'
 };
 
-MoveTag classify(int index, List<int?> evals, String uci) {
-  if (index < 6 && _bookMoves.contains(uci)) return kBook;
+/// A centipawn evaluation turned into expected points (winning chances), the
+/// same logistic curve the public chess tools use. 1.0 is winning, 0.5 is even.
+double expectedPoints(int cp) {
+  final c = cp.clamp(-1500, 1500).toDouble();
+  return 1.0 / (1.0 + math.exp(-0.00368208 * c));
+}
+
+const _pieceValue = <int, int>{
+  80: 1, 78: 3, 66: 3, 82: 5, 81: 9, 75: 0, // P N B R Q K (white, uppercase)
+  112: 1, 110: 3, 98: 3, 114: 5, 113: 9, 107: 0, // black, lowercase
+};
+
+/// Material for one side, in pawns.
+int materialFor(Chess c, bool white) {
+  var sum = 0;
+  for (var i = 0; i < 64; i++) {
+    final p = c.at(i);
+    if (p == 0) continue;
+    final v = _pieceValue[p] ?? 0;
+    sum += isWhite(p) ? v : -v;
+  }
+  return white ? sum : -sum;
+}
+
+/// Chess.com classifies a move by how many expected points it costs, not by
+/// raw centipawns: Best 0, Excellent up to .02, Good up to .05, Inaccuracy up
+/// to .10, Mistake up to .20, Blunder above that. Every move gets a class, so
+/// there is no unclassified grey dot.
+MoveTag classify(int index, List<int?> evals, String uci, {int sacrifice = 0}) {
+  if (index < 12 && _bookMoves.contains(uci)) return kBook;
   final before = index < evals.length ? evals[index] : null;
   final after = index + 1 < evals.length ? evals[index + 1] : null;
   if (before == null || after == null) return kGood;
   final whiteMoved = index.isEven;
-  final loss = whiteMoved ? before - after : after - before;
-  final gain = -loss;
-  if (loss <= 10 && gain >= 150) return kBrilliant;
-  if (loss <= 15) return kBest;
-  if (loss <= 40) return kExcellent;
-  if (loss <= 70) return kGood;
-  if (loss <= 120) return kInaccuracy;
-  if (loss <= 250) return kMistake;
+  final epBefore = expectedPoints(whiteMoved ? before : -before);
+  final epAfter = expectedPoints(whiteMoved ? after : -after);
+  final loss = (epBefore - epAfter).clamp(0.0, 1.0);
+  final gain = epAfter - epBefore;
+  // a good piece sacrifice that keeps the position: brilliant
+  if (loss <= 0.02 && sacrifice <= -2 && epAfter >= 0.35) return kBrilliant;
+  // a move that turns the game around
+  if (loss <= 0.02 && gain >= 0.15) return kGreat;
+  if (loss <= 0.002) return kBest;
+  if (loss <= 0.02) return kExcellent;
+  if (loss <= 0.05) return kGood;
+  // you were winning and are not any more: a missed win
+  if (epBefore >= 0.65 && epAfter < 0.55 && loss >= 0.10) return kMiss;
+  if (loss <= 0.10) return kInaccuracy;
+  if (loss <= 0.20) return kMistake;
   return kBlunder;
 }
 
 class _AnalysisPageState extends State<AnalysisPage> {
   final List<int?> evals = <int?>[]; // white pov centipawns after each ply
   final List<int?> depths = <int?>[];
+  /// How much material the mover gave up with each move, in pawns.
+  late final List<int> sacrifices = _materialDeltas();
   int cursor = 0;
+
+  List<int> _materialDeltas() {
+    final out = <int>[];
+    for (var i = 0; i < widget.moves.length; i++) {
+      final white = i.isEven;
+      final before = materialFor(_positionAt(i), white);
+      final after = materialFor(_positionAt(i + 1), white);
+      out.add(after - before);
+    }
+    return out;
+  }
   bool running = true;
   String? error;
 
@@ -180,7 +238,8 @@ class _AnalysisPageState extends State<AnalysisPage> {
                     final ply = i + 1;
                     final selected = ply == cursor;
                     final evalAfter = ply < evals.length ? evals[ply] : null;
-                    final tag = classify(i, evals, widget.moves[i].uci);
+                    final tag = classify(i, evals, widget.moves[i].uci,
+                        sacrifice: i < sacrifices.length ? sacrifices[i] : 0);
                     return InkWell(
                       onTap: () => setState(() => cursor = ply),
                       child: Container(

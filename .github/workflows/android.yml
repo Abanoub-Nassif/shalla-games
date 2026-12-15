@@ -104,16 +104,16 @@ jobs:
       - name: Name the builds
         run: |
           set -e
-          cp build/app/outputs/flutter-apk/app-release.apk "ShallaGames-v1.3.5-universal.apk"
-          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk "ShallaGames-v1.3.5-armv7.apk"
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "ShallaGames-v1.3.5-arm64.apk"
-          ls -l ShallaGames-v1.3.5-*.apk
-          sha256sum ShallaGames-v1.3.5-*.apk
+          cp build/app/outputs/flutter-apk/app-release.apk "ShallaGames-v1.3.6-universal.apk"
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk "ShallaGames-v1.3.6-armv7.apk"
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "ShallaGames-v1.3.6-arm64.apk"
+          ls -l ShallaGames-v1.3.6-*.apk
+          sha256sum ShallaGames-v1.3.6-*.apk
       - name: Keep the APKs even if a later check fails
         uses: actions/upload-artifact@v4
         with:
-          name: shalla-games-v1.3.5
-          path: ShallaGames-v1.3.5-*.apk
+          name: shalla-games-v1.3.6
+          path: ShallaGames-v1.3.6-*.apk
           retention-days: 7
       - name: All builds share one versionCode (a higher one installs over any old build)
         working-directory: build/app/outputs/flutter-apk
@@ -213,14 +213,14 @@ jobs:
       - name: Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.3.5
-          name: "v1.3.5 — التثبيت بقى يعدّي على كل النسخ القديمة (إصلاح versionCode)"
+          tag_name: v1.3.6
+          name: "v1.3.6 — تصنيف النقلات بقى زي chess.com (بدون نقطة رمادية)"
           body: |
-            إصلاح التثبيت: كان كل ملف من النسخ الـsplit بياخد رقم نسخة مختلف (+1000 للـ32-بت و+2000 للـ64-بت)،
-            فالتثبيت فوق نسخة أحدث كان بيترفض برسالة «لم يتم التثبيت» حتى لو المساحة كاملة.
-            من النسخة دي كل الملفات ليها نفس رقم النسخة (3000) وهو أعلى من كل اللي قبله، فالتثبيت بيعدّي فوق أي نسخة قديمة من غير ما تمسح التطبيق.
-            التوقيع زي ما هو — نفس مفتاح كل النسخ.
+            تصنيف النقلات في صفحة التحليل بقى بنظام Expected Points زي chess.com:
+            Best / Excellent / Good / Book / Inaccuracy / Mistake / Miss / Blunder / Great / Brilliant.
+            اتشالت النقطة الرمادية: كل نقلة ليها تصنيف. النقلات في كتب الافتتاحيات بتاخد الكتاب، وأي نقلة مش خسرانة تقييم بتاخد على الأقل Good.
+            شارة Good بقت علامة صح بلون مختلف عن Excellent، وشارة Miss بقت علامة ✕.
           files: |
-            ShallaGames-v1.3.5-universal.apk
-            ShallaGames-v1.3.5-armv7.apk
-            ShallaGames-v1.3.5-arm64.apk
+            ShallaGames-v1.3.6-universal.apk
+            ShallaGames-v1.3.6-armv7.apk
+            ShallaGames-v1.3.6-arm64.apk
