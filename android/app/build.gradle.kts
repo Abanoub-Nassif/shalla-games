@@ -45,6 +45,10 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
+            // Flutter builds armv7 and arm64 only. The plugin libraries still
+            // come out for x86_64, and an ABI folder that has no Flutter engine
+            // is an install that dies on the first launch, so drop the extras.
+            excludes += listOf("lib/x86_64/**", "lib/x86/**", "lib/mips/**")
         }
     }
 
