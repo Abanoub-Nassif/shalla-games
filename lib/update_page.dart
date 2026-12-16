@@ -576,7 +576,9 @@ class _UpdatePageState extends State<UpdatePage> {
         child: Column(children: [
           Expanded(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              // Extra room at the bottom while the «اللي هيتثبت» line sits above
+              // the button, so the last step card never slides under it.
+              padding: EdgeInsets.fromLTRB(16, 12, 16, _ready ? 46 : 16),
               child: Column(children: [
                 cards,
                 const SizedBox(height: 12),
@@ -584,8 +586,12 @@ class _UpdatePageState extends State<UpdatePage> {
               ]),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          Container(
+            decoration: const BoxDecoration(
+              color: kBg,
+              border: Border(top: BorderSide(color: Color(0x14FFFFFF))),
+            ),
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
             child: Column(children: [
               if (_ready && _readyTag != null)
                 Padding(
