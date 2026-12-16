@@ -415,22 +415,26 @@ class _AnalysisPageState extends State<AnalysisPage> {
   /// the way chess.com's app does it.
   Widget _coachCard(MoveTag? tag, String moveText) {
     final line = _coachLine(tag, cursor);
-    return SizedBox.expand(
-      child: Stack(children: [
-        Positioned.fill(
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(12, 10, 62, 10),
+    // The card is as tall as what it holds (never shorter than 150), so it
+    // cannot turn into a white box with a lot of empty space inside it.
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Container(
+            constraints: const BoxConstraints(minHeight: 150),
+            padding: const EdgeInsets.fromLTRB(12, 12, 62, 12),
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(10),
             ),
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Row(children: [
                   if (tag != null) ...[
-                    Image.asset(tag.asset, width: 16, height: 16),
+                    Image.asset(tag.asset, width: 18, height: 18),
                     const SizedBox(width: 6),
                   ],
                   Expanded(
@@ -438,7 +442,7 @@ class _AnalysisPageState extends State<AnalysisPage> {
                       moveText.isEmpty ? 'بداية المباراة' : '$moveText ${_tagName(tag)}',
                       textAlign: TextAlign.right,
                       style: const TextStyle(
-                          color: Color(0xFF312E2B), fontSize: 13, fontWeight: FontWeight.w700),
+                          color: Color(0xFF312E2B), fontSize: 16, fontWeight: FontWeight.w800),
                     ),
                   ),
                   Container(
@@ -449,17 +453,16 @@ class _AnalysisPageState extends State<AnalysisPage> {
                     ),
                     child: Text(_evalText,
                         style: const TextStyle(
-                            color: Color(0xFF312E2B), fontSize: 12, fontWeight: FontWeight.w800)),
+                            color: Color(0xFF312E2B), fontSize: 13, fontWeight: FontWeight.w900)),
                   ),
                 ]),
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
                 Text(line,
                     textAlign: TextAlign.right,
-                    style: const TextStyle(color: Color(0xFF3B3A38), fontSize: 12, height: 1.35)),
+                    style: const TextStyle(color: Color(0xFF3B3A38), fontSize: 16, height: 1.45)),
               ],
             ),
           ),
-        ),
         Positioned(
           right: 0,
           bottom: 0,
@@ -469,7 +472,7 @@ class _AnalysisPageState extends State<AnalysisPage> {
                 width: 62, height: 62, fit: BoxFit.cover),
           ),
         ),
-      ]),
+      ],
     );
   }
 
@@ -667,20 +670,20 @@ class _AnalysisPageState extends State<AnalysisPage> {
     return FitScale(
       child: Scaffold(
         backgroundColor: kBg,
-        body: SafeArea(
+        body: Container(
+          decoration: kScreenGradient,
+          child: SafeArea(
           child: Column(children: [
             _topBar(),
             const SizedBox(height: 6),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 120, maxHeight: 250),
-                  child: _coachCard(tag, moveText),
-                ),
-              ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: _coachCard(tag, moveText),
             ),
-            const SizedBox(height: 14),
+            // The leftover height goes into three equal gaps: over the board,
+            // under it, and over the bottom bar. One small gap three times
+            // reads as a laid-out screen; one big gap reads as a hole.
+            const Spacer(),
             SizedBox(
               width: double.infinity,
               height: cell * 8,
@@ -693,18 +696,19 @@ class _AnalysisPageState extends State<AnalysisPage> {
                 child: _BoardView(chess: pos, cell: cell, whiteAtBottom: widget.whiteAtBottom),
               ),
             ),
-            const SizedBox(height: 26),
+            const Spacer(),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: _moveStrip(tag),
             ),
-            const SizedBox(height: 10),
+            const Spacer(),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: _bottomBar(tag),
             ),
             const SizedBox(height: 8),
           ]),
+        ),
         ),
       ),
     );

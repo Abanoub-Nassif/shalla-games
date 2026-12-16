@@ -50,20 +50,26 @@ Future<bool> deviceIs64Bit() async {
 Map<dynamic, dynamic>? pickApkAsset(List<dynamic> assets, bool is64) {
   Map<dynamic, dynamic>? unsuffixed;
   Map<dynamic, dynamic>? exact;
+  Map<dynamic, dynamic>? universal;
   for (final a in assets) {
     if (a is! Map) continue;
     final name = '${a['name'] ?? ''}'.toLowerCase();
     if (!name.endsWith('.apk')) continue;
-    // The build with both ABIs works on every phone and can be shared as one
-    // file, so it is the one the app downloads.
-    if (name.contains('universal')) return a;
+    // The build that matches this phone: it is the small one (~20 MB), and an
+    // update should not pull 37 MB when 20 does the job. The universal build
+    // (both ABIs, the one shared with friends) is only the fallback for a
+    // release that has no build for this phone.
+    if (name.contains('universal')) {
+      universal ??= a;
+      continue;
+    }
     final arm64 = name.contains('arm64') || name.contains('aarch64');
     final arm32 = name.contains('armv7') || name.contains('armeabi');
     if (is64 && arm64) exact ??= a;
     if (!is64 && arm32) exact ??= a;
     if (!arm64 && !arm32) unsuffixed ??= a;
   }
-  return exact ?? unsuffixed;
+  return exact ?? universal ?? unsuffixed;
 }
 
 /// Reads the newest published release with an APK attached.

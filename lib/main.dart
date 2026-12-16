@@ -15,6 +15,16 @@ import 'update_page.dart';
 import 'version.dart';
 
 const kBg = Color(0xFF141021), kBg2 = Color(0xFF1B1530), kCard = Color(0xFF221A38);
+
+/// A very slight dark gradient behind the analysis screens: leftover space
+/// reads as part of the screen instead of a flat slab of colour.
+const kScreenGradient = BoxDecoration(
+  gradient: LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [Color(0xFF1E1836), Color(0xFF110D1C)],
+  ),
+);
 const kCard2 = Color(0xFF2A2145), kLine = Color(0x14FFFFFF);
 const kTx = Color(0xFFF6F2FF), kTx2 = Color(0xFFA79BC4);
 const kLime = Color(0xFFB8F04A), kCoral = Color(0xFFFF6B6B), kSky = Color(0xFF6BC5FF), kAmber = Color(0xFFFFC94A);

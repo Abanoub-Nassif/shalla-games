@@ -170,7 +170,9 @@ class _AnalysisSummaryPageState extends State<AnalysisSummaryPage> {
     return FitScale(
       child: Scaffold(
         backgroundColor: kBg,
-        body: SafeArea(
+        body: Container(
+          decoration: kScreenGradient,
+          child: SafeArea(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -340,6 +342,7 @@ class _AnalysisSummaryPageState extends State<AnalysisSummaryPage> {
               const SizedBox(height: 8),
             ]),
           ),
+        ),
         ),
       ),
     );

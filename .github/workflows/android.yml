@@ -104,16 +104,16 @@ jobs:
       - name: Name the builds
         run: |
           set -e
-          cp build/app/outputs/flutter-apk/app-release.apk "ShallaGames-v1.3.10-universal.apk"
-          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk "ShallaGames-v1.3.10-armv7.apk"
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "ShallaGames-v1.3.10-arm64.apk"
-          ls -l ShallaGames-v1.3.10-*.apk
-          sha256sum ShallaGames-v1.3.10-*.apk
+          cp build/app/outputs/flutter-apk/app-release.apk "ShallaGames-v1.3.11-universal.apk"
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk "ShallaGames-v1.3.11-armv7.apk"
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "ShallaGames-v1.3.11-arm64.apk"
+          ls -l ShallaGames-v1.3.11-*.apk
+          sha256sum ShallaGames-v1.3.11-*.apk
       - name: Keep the APKs even if a later check fails
         uses: actions/upload-artifact@v4
         with:
-          name: shalla-games-v1.3.10
-          path: ShallaGames-v1.3.10-*.apk
+          name: shalla-games-v1.3.11
+          path: ShallaGames-v1.3.11-*.apk
           retention-days: 7
       - name: All builds share one versionCode (a higher one installs over any old build)
         working-directory: build/app/outputs/flutter-apk
@@ -213,8 +213,8 @@ jobs:
       - name: Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.3.10
-          name: "v1.3.10 — المساحة متوزعة على شاشة المراجعة، مفيش فراغ كبير"
+          tag_name: v1.3.11
+          name: "v1.3.11 — كارت المدرب على قد محتواه، التحديث ينزّل نسخة الجهاز"
           body: |
             شاشة المراجعة اتعملت من جديد على شكل تطبيق chess.com:
             فقاعة المدرب بيضا فيها التقييم وشارة النقلة واسمها والشرح، والأفاتار على الطرف التاني.
@@ -224,6 +224,6 @@ jobs:
             الدقة في بادجين، وجدول بـ 11 تصنيف (اتضاف «مخادعة»).
             كل المقاسات على 720×1600 وبتتصغّر على الشاشات الأصغر من غير قص ولا تراكب.
           files: |
-            ShallaGames-v1.3.10-universal.apk
-            ShallaGames-v1.3.10-armv7.apk
-            ShallaGames-v1.3.10-arm64.apk
+            ShallaGames-v1.3.11-universal.apk
+            ShallaGames-v1.3.11-armv7.apk
+            ShallaGames-v1.3.11-arm64.apk
