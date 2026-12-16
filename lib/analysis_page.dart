@@ -415,8 +415,7 @@ class _AnalysisPageState extends State<AnalysisPage> {
   /// the way chess.com's app does it.
   Widget _coachCard(MoveTag? tag, String moveText) {
     final line = _coachLine(tag, cursor);
-    return SizedBox(
-      height: 104,
+    return SizedBox.expand(
       child: Stack(children: [
         Positioned.fill(
           child: Container(
@@ -467,7 +466,7 @@ class _AnalysisPageState extends State<AnalysisPage> {
           child: ClipRRect(
             borderRadius: BorderRadius.circular(2),
             child: Image.asset('assets/avatars/${kAvatars[0]}.png',
-                width: 54, height: 54, fit: BoxFit.cover),
+                width: 62, height: 62, fit: BoxFit.cover),
           ),
         ),
       ]),
@@ -535,7 +534,7 @@ class _AnalysisPageState extends State<AnalysisPage> {
     }
 
     return Container(
-      height: 42,
+      height: 54,
       decoration: BoxDecoration(
         color: const Color(0xFF1D1B1A),
         borderRadius: BorderRadius.circular(10),
@@ -543,9 +542,9 @@ class _AnalysisPageState extends State<AnalysisPage> {
       child: Row(children: [
         IconButton(
           padding: EdgeInsets.zero,
-          constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
           onPressed: cursor > 0 ? () => setState(() => cursor--) : null,
-          icon: const Icon(Icons.chevron_right, color: kTx2, size: 22),
+          icon: const Icon(Icons.chevron_right, color: kTx2, size: 26),
         ),
         Expanded(
           child: FittedBox(
@@ -558,9 +557,9 @@ class _AnalysisPageState extends State<AnalysisPage> {
         ),
         IconButton(
           padding: EdgeInsets.zero,
-          constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
           onPressed: cursor < widget.moves.length ? () => setState(() => cursor++) : null,
-          icon: const Icon(Icons.chevron_left, color: kTx2, size: 22),
+          icon: const Icon(Icons.chevron_left, color: kTx2, size: 26),
         ),
       ]),
     );
@@ -671,27 +670,40 @@ class _AnalysisPageState extends State<AnalysisPage> {
         body: SafeArea(
           child: Column(children: [
             _topBar(),
-            const SizedBox(height: 4),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: _coachCard(tag, moveText),
+            const SizedBox(height: 6),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 120, maxHeight: 250),
+                  child: _coachCard(tag, moveText),
+                ),
+              ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 14),
             SizedBox(
               width: double.infinity,
               height: cell * 8,
-              child: _BoardView(chess: pos, cell: cell, whiteAtBottom: widget.whiteAtBottom),
+              child: OverflowBox(
+                minWidth: 0,
+                maxWidth: double.infinity,
+                minHeight: 0,
+                maxHeight: double.infinity,
+                alignment: Alignment.center,
+                child: _BoardView(chess: pos, cell: cell, whiteAtBottom: widget.whiteAtBottom),
+              ),
             ),
-            const Spacer(),
+            const SizedBox(height: 26),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: _moveStrip(tag),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 10),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: _bottomBar(tag),
             ),
+            const SizedBox(height: 8),
           ]),
         ),
       ),
@@ -807,11 +819,11 @@ class FitScale extends StatelessWidget {
   const FitScale({super.key, required this.child});
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (c, cons) {
-        if (cons.maxHeight >= 720 && cons.maxWidth >= 340) return child;
+        if (cons.maxHeight >= 880 && cons.maxWidth >= 340) return child;
         return FittedBox(
           fit: BoxFit.contain,
           alignment: Alignment.topCenter,
-          child: SizedBox(width: 360, height: 720, child: child),
+          child: SizedBox(width: 360, height: 880, child: child),
         );
       });
 }

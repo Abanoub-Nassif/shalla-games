@@ -400,11 +400,11 @@ class FitScale extends StatelessWidget {
   const FitScale({super.key, required this.child});
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (c, cons) {
-        if (cons.maxHeight >= 720 && cons.maxWidth >= 340) return child;
+        if (cons.maxHeight >= 880 && cons.maxWidth >= 340) return child;
         return FittedBox(
           fit: BoxFit.contain,
           alignment: Alignment.topCenter,
-          child: SizedBox(width: 360, height: 750, child: child),
+          child: SizedBox(width: 360, height: 880, child: child),
         );
       });
 }
