@@ -56,12 +56,15 @@ class DownloadState {
   final bool done;
   final String? error;
   final double bytesPerSecond;
+  /// The file the download service wrote. Empty when unknown.
+  final String path;
   const DownloadState({
     this.received = 0,
     this.total = 0,
     this.done = false,
     this.error,
     this.bytesPerSecond = 0,
+    this.path = '',
   });
 
   double get progress => total <= 0 ? 0 : (received / total).clamp(0.0, 1.0);
@@ -103,7 +106,7 @@ class DownloadManager extends ChangeNotifier {
   Future<bool> _downloadApk(Uri url, File target, int expectBytes) async {
     try {
       await _ch.invokeMethod('requestNotifications');
-      state = DownloadState(total: expectBytes);
+      state = DownloadState(total: expectBytes, path: target.path);
       notifyListeners();
       await _ch.invokeMethod('startDownload', {'url': url.toString(), 'path': target.path});
     } catch (e) {
@@ -128,6 +131,7 @@ class DownloadManager extends ChangeNotifier {
         done: m.done,
         error: m.error,
         bytesPerSecond: m.bps,
+        path: (m.path != null && m.path!.isNotEmpty) ? m.path! : target.path,
       );
       state = s;
       notifyListeners();
@@ -144,7 +148,7 @@ class DownloadManager extends ChangeNotifier {
     if (m == null) return false;
     if (m.done) {
       // it finished while the app was closed: show it as ready to install
-      state = DownloadState(received: m.received, total: m.total, done: true);
+      state = DownloadState(received: m.received, total: m.total, done: true, path: m.path ?? '');
       notifyListeners();
       return true;
     }
@@ -188,6 +192,7 @@ class DownloadManager extends ChangeNotifier {
         done: m['done'] == true,
         error: m['error'] as String?,
         bps: (m['bps'] as num?)?.toDouble() ?? 0,
+        path: m['path'] as String?,
       );
     } catch (_) {
       return null;
@@ -285,6 +290,7 @@ class _NativeState {
   final bool done;
   final String? error;
   final double bps;
+  final String? path;
   const _NativeState({
     required this.running,
     required this.received,
@@ -292,5 +298,6 @@ class _NativeState {
     required this.done,
     this.error,
     this.bps = 0,
+    this.path,
   });
 }

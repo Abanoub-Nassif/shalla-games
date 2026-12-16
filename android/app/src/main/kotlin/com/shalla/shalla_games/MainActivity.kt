@@ -114,8 +114,8 @@ class MainActivity : FlutterActivity() {
                         try {
                             val path = call.argument<String>("path") ?: ""
                             val f = File(path)
-                            if (!f.exists()) {
-                                result.error("install", "file missing", null)
+                            if (!f.exists() || f.length() < 1000000L) {
+                                result.error("install", "file missing or incomplete", null)
                             } else {
                                 val uri = FileProvider.getUriForFile(this, "$packageName.files", f)
                                 val i = Intent(Intent.ACTION_VIEW).apply {

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -100,5 +102,73 @@ void main() {
     ));
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.textContaining('آخر نسخة'), findsOneWidget);
+  });
+
+  testWidgets('a file left from an older release is never the install button', (tester) async {
+    // The bug Bibo hit: 1.3.8 was downloaded once, then 1.4.0 came out and the
+    // screen offered «تثبيت» for the 1.3.8 file it still had on disk.
+    final stale = File('${Directory.systemTemp.path}/shalla-stale-test.apk');
+    stale.writeAsBytesSync(List<int>.filled(1100000, 0));
+    SharedPreferences.setMockInitialValues({
+      'name': 'بيبو',
+      'avatar': 2,
+      'updateReadyTag': '1.3.8',
+      'updateReadyPath': stale.path,
+    });
+    await tester.runAsync(() => loadAllFonts());
+    // real file IO only finishes inside runAsync, so the page's own checks run there
+    await tester.runAsync(() async {
+      await tester.pumpWidget(MaterialApp(
+        theme: ThemeData(fontFamily: 'Tajawal', brightness: Brightness.dark),
+        home: const UpdatePage(
+          demoRelease: ReleaseInfo(
+            tag: 'v1.4.0',
+            notes: 'نسخة جديدة',
+            apkUrl: 'https://example.com/app.apk',
+            size: 20971520,
+          ),
+        ),
+      ));
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+    });
+    await tester.pump(const Duration(milliseconds: 300));
+    // the button must download 1.4.0, not install the old file
+    expect(find.text('تثبيت'), findsNothing);
+    expect(find.textContaining('حدّث'), findsWidgets);
+    expect(find.textContaining('اللي هيتثبت'), findsNothing);
+    // and the stale file is gone, so nothing can hand it to the installer
+    expect(stale.existsSync(), isFalse);
+  });
+
+  testWidgets('a downloaded copy of this exact release is the install button', (tester) async {
+    final good = File('${Directory.systemTemp.path}/shalla-1.4.0-test.apk');
+    good.writeAsBytesSync(List<int>.filled(1100000, 0));
+    SharedPreferences.setMockInitialValues({
+      'name': 'بيبو',
+      'avatar': 2,
+      'updateReadyTag': '1.4.0',
+      'updateReadyPath': good.path,
+    });
+    await tester.runAsync(() => loadAllFonts());
+    await tester.runAsync(() async {
+      await tester.pumpWidget(MaterialApp(
+        theme: ThemeData(fontFamily: 'Tajawal', brightness: Brightness.dark),
+        home: const UpdatePage(
+          demoRelease: ReleaseInfo(
+            tag: 'v1.4.0',
+            notes: 'نسخة جديدة',
+            apkUrl: 'https://example.com/app.apk',
+            size: 20971520,
+          ),
+        ),
+      ));
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+    });
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('تثبيت'), findsOneWidget);
+    // the screen says which version the installer will open
+    expect(find.text('اللي هيتثبت: 1.4.0'), findsOneWidget);
+    expect(good.existsSync(), isTrue);
+    good.deleteSync();
   });
 }

@@ -101,11 +101,33 @@ Future<ReleaseInfo?> fetchLatestRelease() async {
   return null;
 }
 
-Future<File> updateTarget() async {
+/// The APK for one release, named after that release. A single fixed
+/// `update.apk` meant an older download could still be on disk, and the
+/// installer opened that file: the phone installed the previous version while
+/// the screen said the new one.
+Future<File> updateTarget(String version) async {
   final base = await getApplicationSupportDirectory();
   final dir = Directory('${base.path}/updates');
   if (!await dir.exists()) await dir.create(recursive: true);
-  return File('${dir.path}/update.apk');
+  return File('${dir.path}/shalla-$version.apk');
+}
+
+/// Removes every other APK (and any half-finished .part) from the updates
+/// folder, so the only file the installer can be handed is this release's.
+Future<void> cleanUpdates(String keepPath) async {
+  try {
+    final base = await getApplicationSupportDirectory();
+    final dir = Directory('${base.path}/updates');
+    if (!await dir.exists()) return;
+    await for (final e in dir.list()) {
+      if (e is! File || e.path == keepPath) continue;
+      final n = e.path.split('/').last.toLowerCase();
+      if (!n.endsWith('.apk') && !n.endsWith('.part')) continue;
+      try {
+        await e.delete();
+      } catch (_) {}
+    }
+  } catch (_) {}
 }
 
 Widget _step(int n, String title, String state, bool active) => Padding(
@@ -175,7 +197,7 @@ class _UpdatePageState extends State<UpdatePage> {
     _dm.addListener(_tick);
     _loadProfile();
     _resumeRunningDownload();
-    _loadReady();
+    _syncReady();
     _check();
   }
 
@@ -193,23 +215,36 @@ class _UpdatePageState extends State<UpdatePage> {
     });
   }
 
-  /// Picks up an APK that is already downloaded, even if the app was closed
-  /// after the installer failed.
-  Future<void> _loadReady() async {
+  /// Picks up an APK that is already downloaded, but only when it is exactly
+  /// the release this screen is offering. A file left over from an earlier
+  /// update is deleted here, otherwise «تثبيت» would install that older build.
+  Future<void> _syncReady() async {
+    final rel = _rel;
     try {
       final p = await SharedPreferences.getInstance();
       final tag = p.getString('updateReadyTag');
       final path = p.getString('updateReadyPath');
-      if (tag == null || path == null) return;
-      final f = File(path);
-      if (!await f.exists()) return;
-      final len = await f.length();
-      if (len < 1000000) return;
-      if (!isNewer(tag, kAppVersion)) return;
+      var ready = false;
+      if (rel != null && tag == rel.version && path != null) {
+        final f = File(path);
+        ready = await f.exists() && await f.length() > 1000000;
+      }
+      // Only once the release is known: before that we cannot tell stale from current.
+      if (!ready && rel != null && tag != null && tag != rel.version) {
+        await p.remove('updateReadyTag');
+        await p.remove('updateReadyPath');
+        await p.remove('updateReadyBytes');
+        if (path != null) {
+          try {
+            final f = File(path);
+            if (await f.exists()) await f.delete();
+          } catch (_) {}
+        }
+      }
       if (!mounted) return;
       setState(() {
-        _ready = true;
-        _readyTag = tag;
+        _ready = ready;
+        _readyTag = ready ? tag : null;
       });
     } catch (_) {}
   }
@@ -228,6 +263,7 @@ class _UpdatePageState extends State<UpdatePage> {
         _started = true;
         _installMsg = _dm.state.done ? null : 'التحميل شغال في الخلفية';
       });
+      if (_dm.state.done) await _syncReady();
     }
   }
 
@@ -293,6 +329,7 @@ class _UpdatePageState extends State<UpdatePage> {
       _rel = r;
       _loading = false;
     });
+    await _syncReady();
     if (widget.autoStart && r != null && isNewer(r.version, kAppVersion)) await _start();
   }
 
@@ -319,12 +356,14 @@ class _UpdatePageState extends State<UpdatePage> {
       _started = true;
       _installMsg = null;
     });
-    final target = await updateTarget();
+    final target = await updateTarget(rel.version);
+    await cleanUpdates(target.path);
     // Runs in an Android foreground service: the download keeps going when the
     // app is in the background or closed, with a progress notification.
     await _dm.downloadApk(Uri.parse(rel.apkUrl), target, expectBytes: rel.size);
     if (!mounted) return;
-    if (_dm.state.done) {
+    // The service reports which file it actually wrote; only that file counts.
+    if (_dm.state.done && (_dm.state.path.isEmpty || _dm.state.path == target.path)) {
       await _rememberReady(rel.version, target);
       if (!mounted) return;
       setState(() {});
@@ -332,18 +371,34 @@ class _UpdatePageState extends State<UpdatePage> {
   }
 
   Future<void> _install() async {
-    final target = await updateTarget();
+    final rel = _rel;
+    if (rel == null) {
+      setState(() => _installMsg = 'مش عارف النسخة المطلوبة. دوس «جرّب تاني» فوق.');
+      return;
+    }
+    final target = await updateTarget(rel.version);
     try {
+      if (!await target.exists() || await target.length() < 1000000) {
+        setState(() {
+          _ready = false;
+          _readyTag = null;
+          _installMsg = 'ملف النسخة ${rel.version} مش موجود. هننزّله تاني.';
+        });
+        await _start();
+        return;
+      }
       final can = await const MethodChannel('shalla/bt').invokeMethod<bool>('canInstall');
       if (can == false) {
         setState(() => _installMsg = 'فعّل «تثبيت تطبيقات مجهولة» للعبة، وبعدين دوس تثبيت تاني');
         await const MethodChannel('shalla/bt').invokeMethod('installSettings');
         return;
       }
-      await const MethodChannel('shalla/bt').invokeMethod('installApk', {'path': target.path});
+      await const MethodChannel('shalla/bt')
+          .invokeMethod('installApk', {'path': target.path, 'version': rel.version});
       setState(() {
         _installed = true;
-        _installMsg = 'لو المثبّت قال «لم يتم التثبيت» (مساحة مثلًا)، فضّي شوية ودوس تثبيت تاني — '
+        _installMsg = 'هيتفتح مثبّت أندرويد على نسخة ${rel.version}. '
+            'لو المثبّت قال «لم يتم التثبيت» (مساحة مثلًا)، فضّي شوية ودوس تثبيت تاني — '
             'الملف محفوظ ومش هينزل من الأول.';
       });
     } catch (e) {
@@ -414,7 +469,7 @@ class _UpdatePageState extends State<UpdatePage> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Expanded(
-            child: Text(s.done ? 'التحديث جاهز' : 'بننزّل التحديث…',
+            child: Text(s.done && _ready ? 'التحديث جاهز' : 'بننزّل التحديث…',
                 style: const TextStyle(color: kTx, fontSize: 14, fontWeight: FontWeight.w800)),
           ),
           Text('${s.percent}%',
@@ -497,7 +552,7 @@ class _UpdatePageState extends State<UpdatePage> {
         ),
     ]);
     final Widget action;
-    if (_ready || s.done) {
+    if (_ready) {
       action = bigButton('تثبيت', onTap: _install);
     } else if (hasUpdate && !s.done) {
       action = bigButton(_started ? 'بننزّل… ${s.percent}%' : 'حدّث (${fmtBytes(rel.size)})',
@@ -532,6 +587,13 @@ class _UpdatePageState extends State<UpdatePage> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             child: Column(children: [
+              if (_ready && _readyTag != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Text('اللي هيتثبت: $_readyTag',
+                      key: const Key('install_version_label'),
+                      style: const TextStyle(color: kLime, fontSize: 12.5, fontWeight: FontWeight.w800)),
+                ),
               action,
               if (_ready)
                 TextButton(
